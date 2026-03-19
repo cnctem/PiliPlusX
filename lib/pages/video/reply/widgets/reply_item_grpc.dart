@@ -25,6 +25,7 @@ import 'package:PiliPlus/pages/article/view.dart';
 import 'package:PiliPlus/pages/dynamics/widgets/vote.dart';
 import 'package:PiliPlus/pages/member/widget/medal_widget.dart';
 import 'package:PiliPlus/pages/save_panel/view.dart';
+import 'package:PiliPlus/pages/audio/controller.dart';
 import 'package:PiliPlus/pages/video/controller.dart';
 import 'package:PiliPlus/pages/video/reply/widgets/reply_threaded_indent_box.dart';
 import 'package:PiliPlus/pages/video/reply/widgets/zan_grpc.dart';
@@ -1147,16 +1148,19 @@ class ReplyItemGrpc extends StatelessWidget {
         } else if (_timeRegExp.hasMatch(matchStr)) {
           matchStr = matchStr.replaceAll('：', ':');
           bool isValid = false;
+          final heroTag = getTag?.call() ?? Get.arguments?['heroTag'];
           try {
-            final tag = getTag?.call() ?? Get.arguments?['heroTag'];
-            if (tag != null) {
-              final ctr = Get.find<VideoDetailController>(tag: tag);
+            final ctr = Get.find<VideoDetailController>(tag: heroTag);
+            isValid =
+                DurationUtils.parseDuration(matchStr) * 1000 <=
+                ctr.data.timeLength!;
+          } catch (_) {
+            try {
+              final ctr = Get.find<AudioController>(tag: heroTag);
               isValid =
                   DurationUtils.parseDuration(matchStr) * 1000 <=
-                  ctr.data.timeLength!;
-            }
-          } catch (e) {
-            if (kDebugMode) debugPrint('failed to validate: $e');
+                  ctr.duration.value.inMilliseconds;
+            } catch (_) {}
           }
           spanChildren.add(
             TextSpan(
@@ -1167,13 +1171,24 @@ class ReplyItemGrpc extends StatelessWidget {
                       ..onTap = () {
                         try {
                           SmartDialog.showToast('跳转至：$matchStr');
-                          Get.find<VideoDetailController>(
-                            tag: Get.arguments['heroTag'],
-                          ).plPlayerController.seekTo(
-                            Duration(
-                              seconds: DurationUtils.parseDuration(matchStr),
-                            ),
-                          );
+                          final heroTag =
+                              getTag?.call() ?? Get.arguments?['heroTag'];
+                          try {
+                            Get.find<VideoDetailController>(tag: heroTag)
+                                .plPlayerController
+                                .seekTo(
+                                  Duration(
+                                    seconds:
+                                        DurationUtils.parseDuration(matchStr),
+                                  ),
+                                );
+                          } catch (_) {
+                            Get.find<AudioController>(tag: heroTag).seekTo(
+                              Duration(
+                                seconds: DurationUtils.parseDuration(matchStr),
+                              ),
+                            );
+                          }
                         } catch (e) {
                           SmartDialog.showToast('跳转失败: $e');
                         }
