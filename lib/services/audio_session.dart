@@ -66,7 +66,7 @@ class AudioSessionHandler {
       switch (event.type) {
         case .duck:
           if (player != null && player.playerStatus.isPlaying) {
-            player.setVolume(player.volume.value * 0.5, showIndicator: false);
+            PlPlayerController.getInstance().handleDuck(true);
           }
         case .pause:
         case .unknown:
@@ -84,8 +84,7 @@ class AudioSessionHandler {
     } else {
       switch (event.type) {
         case .duck:
-          final player = PlPlayerController.instance;
-          player?.setVolume(player.volume.value * 2, showIndicator: false);
+          PlPlayerController.getInstance().handleDuck(false);
         case .pause:
           if (_shouldResume) {
             _shouldResume = false;
