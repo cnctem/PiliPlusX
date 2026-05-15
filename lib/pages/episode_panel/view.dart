@@ -2,6 +2,7 @@ import 'dart:async' show StreamSubscription;
 
 import 'package:PiliPlus/common/assets.dart';
 import 'package:PiliPlus/common/style.dart';
+import 'package:PiliPlus/models/common/list_order.dart';
 import 'package:PiliPlus/common/widgets/badge.dart';
 import 'package:PiliPlus/common/widgets/button/icon_button.dart';
 import 'package:PiliPlus/common/widgets/image/image_save.dart';
@@ -733,17 +734,19 @@ class _EpisodePanelState extends State<EpisodePanel>
   Widget get _buildDataReverseBtn => Obx(() {
     final tabIndex = _rxTabIndex.value;
     if (tabIndex != _tabIndex()) return const SizedBox.shrink();
-    final isReversed = switch (_type) {
-      .part => _videoDetail.isPageReversed,
-      .season => _sections[tabIndex].isReversed,
+    final listOrder = switch (_type) {
+      .part => _videoDetail.listOrder,
+      .season => _sections[tabIndex].listOrder,
       .pgc => throw UnimplementedError(),
     };
     return iconButton(
       iconSize: 22,
-      tooltip: isReversed ? '正序播放' : '倒序播放',
-      icon: isReversed
-          ? const Icon(MdiIcons.sortDescending)
-          : const Icon(MdiIcons.sortAscending),
+      tooltip: listOrder.label,
+      icon: switch (listOrder) {
+        ListOrder.desc => const Icon(MdiIcons.sortDescending),
+        ListOrder.shuffle => const Icon(Icons.shuffle),
+        _ => const Icon(MdiIcons.sortAscending),
+      },
       onPressed: () => {_popIfNeeded(), widget.onReverse!()},
     );
   });

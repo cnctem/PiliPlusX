@@ -121,7 +121,7 @@ class UgcIntroController extends CommonIntroController with ReloadMixin {
         // keep reversed pages
         response
           ..pages = currentDetail.pages
-          ..isPageReversed = currentDetail.isPageReversed;
+          ..listOrder = currentDetail.listOrder;
       }
       videoDetail.value = response;
       updateIndex(data: response);
@@ -165,7 +165,7 @@ class UgcIntroController extends CommonIntroController with ReloadMixin {
       _partIndex = 0;
     }
 
-    final seasonCid = data.isPageReversed ? data.pages!.last.cid : data.cid;
+    final seasonCid = data.listOrder.isDesc ? data.pages!.last.cid : data.cid;
     if (force || _seasonCid != seasonCid) {
       _seasonCid = seasonCid;
       final season = data.ugcSeason;
@@ -612,6 +612,20 @@ class UgcIntroController extends CommonIntroController with ReloadMixin {
     }
   }
 
+  bool _isShuffleMode(bool isPart) {
+    final videoDetail = this.videoDetail.value;
+    if (isPart) return videoDetail.listOrder.isShuffle;
+    if (videoDetailCtr.isPlayAll) return videoDetailCtr.listOrder.isShuffle;
+    if (videoDetail.ugcSeason != null) {
+      return videoDetail
+          .ugcSeason!
+          .sections![videoDetailCtr.seasonIndex.value]
+          .listOrder
+          .isShuffle;
+    }
+    return false;
+  }
+
   /// 播放上一个
   @override
   bool prevPlay({bool skipPart = false}) {
@@ -629,8 +643,15 @@ class UgcIntroController extends CommonIntroController with ReloadMixin {
       }
     }
 
-    final targetCid = skipPart ? seasonCid : this.cid.rawValue;
-    final currIndex = episodes.indexWhere((e) => e.cid == targetCid);
+    final currIndex = episodes.indexWhere(
+      (e) =>
+          e.cid ==
+          (skipPart
+              ? videoDetail.listOrder.isDesc
+                    ? videoDetail.pages!.last.cid
+                    : videoDetail.pages!.first.cid
+              : this.cid.value),
+    );
 
     int prevIndex = currIndex - 1;
     final playRepeat = videoDetailCtr.plPlayerController.playRepeat;
@@ -639,6 +660,9 @@ class UgcIntroController extends CommonIntroController with ReloadMixin {
     if (prevIndex < 0) {
       if (isPart && (videoDetailCtr.isPlayAll || videoDetail.hasSeason)) {
         return prevPlay(skipPart: true);
+      }
+      if (_isShuffleMode(isPart)) {
+        return false;
       }
       if (playRepeat == PlayRepeat.listCycle) {
         prevIndex = episodes.length - 1;
@@ -700,8 +724,15 @@ class UgcIntroController extends CommonIntroController with ReloadMixin {
         return false;
       }
 
-      final targetCid = skipPart ? seasonCid : this.cid.rawValue;
-      final currIndex = episodes.indexWhere((e) => e.cid == targetCid);
+      final currIndex = episodes.indexWhere(
+        (e) =>
+            e.cid ==
+            (skipPart
+                ? videoDetail.listOrder.isDesc
+                      ? videoDetail.pages!.last.cid
+                      : videoDetail.pages!.first.cid
+                : this.cid.value),
+      );
 
       int nextIndex = currIndex + 1;
 
@@ -718,6 +749,9 @@ class UgcIntroController extends CommonIntroController with ReloadMixin {
           return nextPlay(skipPart: true);
         }
 
+        if (_isShuffleMode(isPart)) {
+          return false;
+        }
         if (playRepeat == PlayRepeat.listCycle) {
           nextIndex = 0;
         } else if (playRepeat == PlayRepeat.autoPlayRelated &&

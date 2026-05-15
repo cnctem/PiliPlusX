@@ -18,6 +18,7 @@ import 'package:PiliPlus/common/widgets/simple_app_bar.dart';
 import 'package:PiliPlus/common/widgets/sliver/video_header.dart';
 import 'package:PiliPlus/common/widgets/svg/play_icon.dart';
 import 'package:PiliPlus/models/common/episode_panel_type.dart';
+import 'package:PiliPlus/models/common/list_order.dart';
 import 'package:PiliPlus/models/common/pgc_episode_type.dart';
 import 'package:PiliPlus/models_new/pgc/pgc_info_model/result.dart';
 import 'package:PiliPlus/models_new/video/video_tag/data.dart';
@@ -1903,20 +1904,27 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
     }
 
     if (isSeason) {
-      if (!videoDetail.hasSeason) return;
-      // reverse season
-      final section =
-          videoDetail.ugcSeason!.sections![ugcIntroController.sectionIndex];
-      section
-        ..isReversed = !section.isReversed
-        ..episodes = section.episodes!.reversed.toList();
-
-      if (!videoDetailController.plPlayerController.reverseFromFirst) {
-        // keep current episode
-        updateIndex();
+      final item = videoDetail
+          .ugcSeason!
+          .sections![videoDetailController.seasonIndex.value];
+      final nextOrder = item.listOrder.next;
+      _applyListOrder(
+        nextOrder: nextOrder,
+        list: item.episodes!,
+        getList: () => item.episodes,
+        setList: (v) => item.episodes = v,
+        backup: item.originalEpisodes,
+        setBackup: (v) => item.originalEpisodes = v,
+        setOrder: (v) => item.listOrder = v,
+      );
+      // refresh or switch episode
+      if (!videoDetailController.plPlayerController.reverseFromFirst ||
+          nextOrder.isShuffle) {
+        videoDetailController
+          ..seasonIndex.refresh()
+          ..cid.refresh();
       } else {
-        // switch to first episode
-        final episode = section.episodes!.first;
+        final episode = item.episodes!.first;
         if (episode.cid != videoDetailController.cid.value) {
           ugcIntroController.onChangeEpisode(episode);
         } else {
@@ -1924,16 +1932,20 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
         }
       }
     } else {
-      if (!videoDetail.hasParts) return;
-      // reverse part
-      videoDetail
-        ..isPageReversed = !videoDetail.isPageReversed
-        ..pages = videoDetail.pages!.reversed.toList();
-      if (!videoDetailController.plPlayerController.reverseFromFirst) {
-        // keep current episode
-        updateIndex();
+      final nextOrder = videoDetail.listOrder.next;
+      _applyListOrder(
+        nextOrder: nextOrder,
+        list: videoDetail.pages!,
+        getList: () => videoDetail.pages,
+        setList: (v) => videoDetail.pages = v,
+        backup: videoDetail.originalPages,
+        setBackup: (v) => videoDetail.originalPages = v,
+        setOrder: (v) => videoDetail.listOrder = v,
+      );
+      if (!videoDetailController.plPlayerController.reverseFromFirst ||
+          nextOrder.isShuffle) {
+        videoDetailController.cid.refresh();
       } else {
-        // switch to first episode
         final episode = videoDetail.pages!.first;
         if (episode.cid != videoDetailController.cid.value) {
           ugcIntroController.onChangeEpisode(episode);
@@ -1942,6 +1954,42 @@ class _VideoDetailPageVState extends State<VideoDetailPageV>
         }
       }
     }
+  }
+
+  void _applyListOrder<T>({
+    required ListOrder nextOrder,
+    required List<T> list,
+    required List<T>? Function() getList,
+    required void Function(List<T>) setList,
+    required List<T>? backup,
+    required void Function(List<T>?) setBackup,
+    required void Function(ListOrder) setOrder,
+  }) {
+    if (nextOrder.isShuffle) {
+      // entering shuffle: backup then shuffle
+      setBackup(List.of(list));
+      list.shuffle();
+    } else if (nextOrder.isDesc) {
+      if (backup != null) {
+        // shuffle → desc: restore backup then reverse
+        setList(backup.reversed.toList());
+        setBackup(null);
+      } else {
+        // asc → desc: reverse current
+        setList(list.reversed.toList());
+      }
+    } else {
+      // nextOrder == asc
+      if (backup != null) {
+        // shuffle → asc: restore backup
+        setList(List.of(backup));
+        setBackup(null);
+      } else {
+        // desc → asc: reverse current
+        setList(list.reversed.toList());
+      }
+    }
+    setOrder(nextOrder);
   }
 
   void showViewPoints() {
