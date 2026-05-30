@@ -1,4 +1,5 @@
-import 'dart:io' show Platform, Directory;
+import 'dart:io' show Directory, File, Platform;
+import 'dart:math' show max;
 
 import 'package:PiliPlus/common/widgets/custom_icon.dart';
 import 'package:PiliPlus/common/widgets/dialog/simple_dialog_option.dart';
@@ -17,6 +18,7 @@ import 'package:PiliPlus/pages/setting/models/model.dart';
 import 'package:PiliPlus/pages/setting/widgets/slider_dialog.dart';
 import 'package:PiliPlus/services/download/download_service.dart';
 import 'package:PiliPlus/utils/accounts.dart';
+import 'package:PiliPlus/utils/android/android_helper.dart';
 import 'package:PiliPlus/utils/android/bindings.g.dart';
 import 'package:PiliPlus/utils/desktop/window_controller.dart';
 import 'package:PiliPlus/utils/extension/num_ext.dart';
@@ -37,9 +39,11 @@ import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 import 'package:material_design_icons_flutter/material_design_icons_flutter.dart';
 import 'package:material_ui/material_ui.dart' hide RefreshIndicator;
+import 'package:path/path.dart' as path;
+import 'package:path_provider/path_provider.dart';
 
 List<SettingsModel> get extraSettings => [
-  if (PlatformUtils.isDesktop) ...[
+  if (PlatformUtils.isDesktop)
     SwitchModel(
       title: '退出时最小化',
       leading: const Icon(Icons.exit_to_app),
@@ -47,13 +51,16 @@ List<SettingsModel> get extraSettings => [
       defaultVal: true,
       onChanged: (value) => WindowController.instance.minimizeOnExit = value,
     ),
+  if (PlatformUtils.isDesktop || Platform.isAndroid)
     NormalModel(
       title: '缓存路径',
-      getSubtitle: () => downloadPath,
+      getSubtitle: () => Platform.isAndroid
+          ? _androidVideoCacheCodename(downloadPath)
+          : downloadPath,
       leading: const Icon(Icons.storage),
       onTap: _showDownPathDialog,
     ),
-  ] else if (Platform.isAndroid)
+  if (Platform.isAndroid)
     SwitchModel(
       title: '允许三方APP访问私有存储',
       subtitle: '允许三方APP（例如MT管理器）通过访问外部存储的方式访问私有存储下的文件',
@@ -288,8 +295,7 @@ List<SettingsModel> get extraSettings => [
               SmartDialog.showToast('设置成功');
             } else {
               SmartDialog.showToast('请输入正确mid');
-              await GStorage.setting.put(
-                  SettingBoxKey.enableQuickShare, false);
+              await GStorage.setting.put(SettingBoxKey.enableQuickShare, false);
             }
           }
         } else {
@@ -434,6 +440,11 @@ List<SettingsModel> get extraSettings => [
 ];
 
 void _showDownPathDialog(BuildContext context, VoidCallback setState) {
+  if (Platform.isAndroid) {
+    _showAndroidDownPathDialog(context, setState);
+    return;
+  }
+
   showDialog(
     context: context,
     builder: (context) => SimpleDialog(
@@ -455,32 +466,344 @@ void _showDownPathDialog(BuildContext context, VoidCallback setState) {
           child: const Text('复制', style: TextStyle(fontSize: 14)),
         ),
         DialogOption(
-          onPressed: () {
+          onPressed: () async {
             Get.back();
             final defPath = defDownloadPath;
             if (downloadPath == defPath) return;
-            downloadPath = defPath;
-            setState();
-            Get.find<DownloadService>().initDownloadList();
-            GStorage.setting.delete(SettingBoxKey.downloadPath);
+            await _applyDownloadPath(
+              defPath,
+              setState: setState,
+              persist: false,
+            );
           },
           child: const Text('重置', style: TextStyle(fontSize: 14)),
         ),
         DialogOption(
           onPressed: () async {
             Get.back();
-            final path = await FilePicker.getDirectoryPath(
+            final selectedPath = await FilePicker.getDirectoryPath(
               initialDirectory: Directory(downloadPath).existsSync()
                   ? downloadPath
                   : null,
             );
-            if (path == null || path == downloadPath) return;
-            downloadPath = path;
-            setState();
-            Get.find<DownloadService>().initDownloadList();
-            GStorage.setting.put(SettingBoxKey.downloadPath, path);
+            if (selectedPath == null || selectedPath == downloadPath) return;
+            await _applyDownloadPath(
+              selectedPath,
+              setState: setState,
+              persist: true,
+            );
           },
           child: const Text('设置新路径', style: TextStyle(fontSize: 14)),
+        ),
+      ],
+    ),
+  );
+}
+
+Future<void> _showAndroidDownPathDialog(
+  BuildContext context,
+  VoidCallback setState,
+) async {
+  SmartDialog.showLoading();
+  final values = await _getAndroidVideoCachePathOptions();
+  SmartDialog.dismiss();
+  if (!context.mounted) return;
+
+  final selected = await showDialog<String>(
+    context: context,
+    builder: (context) => SelectDialog<String>(
+      value: downloadPath,
+      values: values,
+      title: '选择缓存路径存储位置',
+      subtitleBuilder: (_, index) => _VideoCachePathSubtitle(
+        dirPath: values[index].$1,
+      ),
+    ),
+  );
+  if (selected == null || selected == downloadPath) return;
+  await _applyDownloadPath(selected, setState: setState, persist: true);
+}
+
+class _VideoCachePathSubtitle extends StatefulWidget {
+  final String dirPath;
+
+  const _VideoCachePathSubtitle({required this.dirPath});
+
+  @override
+  State<_VideoCachePathSubtitle> createState() =>
+      _VideoCachePathSubtitleState();
+}
+
+class _VideoCachePathSubtitleState extends State<_VideoCachePathSubtitle> {
+  late final Future<int> _futureCount = _countVideoCacheEntries(widget.dirPath);
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<int>(
+      future: _futureCount,
+      builder: (context, snapshot) {
+        final countText = snapshot.connectionState == ConnectionState.done
+            ? '视频数量：${snapshot.data ?? 0}'
+            : '视频数量：计算中...';
+        return Text(
+          '${widget.dirPath}\n$countText',
+          style: const TextStyle(fontSize: 12),
+        );
+      },
+    );
+  }
+}
+
+Future<int> _countVideoCacheEntries(String downloadDirPath) async {
+  try {
+    final root = Directory(downloadDirPath);
+    if (!root.existsSync()) return 0;
+
+    var count = 0;
+    await for (final pageDir in root.list(followLinks: false)) {
+      if (pageDir is! Directory) continue;
+      await for (final entryDir in pageDir.list(followLinks: false)) {
+        if (entryDir is! Directory) continue;
+        final entryFile = File(
+          path.join(entryDir.path, biliDownloadEntryFileName),
+        );
+        if (entryFile.existsSync()) {
+          count++;
+        }
+      }
+    }
+    return count;
+  } catch (_) {
+    return 0;
+  }
+}
+
+Future<String> _getAndroidDefaultVideoCachePath() async {
+  final externalStorageDirPath = (await getExternalStorageDirectory())?.path;
+  return externalStorageDirPath != null
+      ? path.join(externalStorageDirPath, PathUtils.downloadDir)
+      : defDownloadPath;
+}
+
+Future<List<(String, String)>> _getAndroidVideoCachePathOptions() async {
+  final results = <(String, String)>[];
+  final seen = <String>{};
+
+  void add(String downloadDir, String label) {
+    if (seen.add(downloadDir)) {
+      results.add((downloadDir, label));
+    }
+  }
+
+  final defaultPath = await _getAndroidDefaultVideoCachePath();
+  add(defaultPath, await _androidStorageLabel(defaultPath, isDefault: true));
+
+  final dirs = await getExternalStorageDirectories();
+  if (dirs != null && dirs.isNotEmpty) {
+    for (final dir in dirs) {
+      final downloadDir = path.join(dir.path, PathUtils.downloadDir);
+      add(downloadDir, await _androidStorageLabel(downloadDir));
+    }
+  } else {
+    final dir = await getExternalStorageDirectory();
+    if (dir != null) {
+      final downloadDir = path.join(dir.path, PathUtils.downloadDir);
+      add(downloadDir, await _androidStorageLabel(downloadDir));
+    }
+  }
+  return results;
+}
+
+Future<String> _androidStorageLabel(
+  String downloadDirPath, {
+  bool isDefault = false,
+}) async {
+  if (!downloadDirPath.startsWith('/storage/')) {
+    return isDefault ? '应用内部（默认位置）' : '应用内部';
+  }
+
+  final isPrimary =
+      downloadDirPath.contains('/storage/emulated/0/') ||
+      downloadDirPath.contains('/storage/self/primary/');
+  if (isPrimary) {
+    return isDefault ? '内部存储（默认位置）' : '内部存储';
+  }
+
+  final uuidMatch = RegExp(
+    r'/storage/([0-9A-Fa-f]{4}-[0-9A-Fa-f]{4})/',
+  ).firstMatch(downloadDirPath);
+  final uuid = uuidMatch?.group(1);
+  final desc = await _getAndroidStorageVolumeDescription(uuid: uuid);
+  final volumeLabel = desc?.trim();
+
+  if (volumeLabel != null && volumeLabel.isNotEmpty) {
+    return isDefault ? '外部存储（默认位置，$volumeLabel）' : '外部存储（$volumeLabel）';
+  }
+  return isDefault ? '外部存储（默认位置）' : '外部存储';
+}
+
+String _androidVideoCacheCodename(String downloadDirPath) {
+  if (!downloadDirPath.startsWith('/storage/')) {
+    return '应用内部';
+  }
+  final isPrimary =
+      downloadDirPath.contains('/storage/emulated/0/') ||
+      downloadDirPath.contains('/storage/self/primary/');
+  return isPrimary ? '内部存储' : '外部存储';
+}
+
+Future<String?> _getAndroidStorageVolumeDescription({String? uuid}) async {
+  if (uuid == null || uuid.isEmpty) return null;
+  try {
+    return PiliAndroidHelper.getStorageVolumeDescription(uuid);
+  } catch (_) {
+    return null;
+  }
+}
+
+Future<void> _applyDownloadPath(
+  String newPath, {
+  required VoidCallback setState,
+  required bool persist,
+}) async {
+  try {
+    final dir = Directory(newPath);
+    if (!dir.existsSync()) {
+      await dir.create(recursive: true);
+    }
+
+    downloadPath = dir.path;
+    setState();
+    Get.find<DownloadService>().initDownloadList();
+
+    if (persist) {
+      await GStorage.setting.put(SettingBoxKey.downloadPath, downloadPath);
+    } else {
+      await GStorage.setting.delete(SettingBoxKey.downloadPath);
+    }
+  } catch (e) {
+    if (kDebugMode) debugPrint('download path error: $e');
+    SmartDialog.showToast('设置失败：$e');
+  }
+}
+
+void _showDynDialog(BuildContext context) {
+  String dynamicPeriod = Pref.dynamicPeriod.toString();
+  showDialog(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: const Text('检查周期'),
+      content: TextFormField(
+        autofocus: true,
+        initialValue: dynamicPeriod,
+        keyboardType: TextInputType.number,
+        onChanged: (value) => dynamicPeriod = value,
+        inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+        decoration: const InputDecoration(suffixText: 'min'),
+      ),
+      actions: [
+        TextButton(
+          onPressed: Get.back,
+          child: Text(
+            '取消',
+            style: TextStyle(color: ColorScheme.of(context).outline),
+          ),
+        ),
+        TextButton(
+          onPressed: () {
+            try {
+              final val = int.parse(dynamicPeriod);
+              Get.back();
+              GStorage.setting.put(SettingBoxKey.dynamicPeriod, val);
+              Get.find<MainController>().dynamicPeriod = val * 60 * 1000;
+            } catch (e) {
+              SmartDialog.showToast(e.toString());
+            }
+          },
+          child: const Text('确定'),
+        ),
+      ],
+    ),
+  );
+}
+
+void _showReplyLengthDialog(BuildContext context, VoidCallback setState) {
+  String replyLengthLimit = ReplyItemGrpc.replyLengthLimit.toString();
+  showDialog(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: const Text('评论折叠行数'),
+      content: TextFormField(
+        autofocus: true,
+        initialValue: replyLengthLimit,
+        keyboardType: TextInputType.number,
+        onChanged: (value) => replyLengthLimit = value,
+        inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+        decoration: const InputDecoration(suffixText: '行'),
+      ),
+      actions: [
+        TextButton(
+          onPressed: Get.back,
+          child: Text(
+            '取消',
+            style: TextStyle(color: ColorScheme.of(context).outline),
+          ),
+        ),
+        TextButton(
+          onPressed: () async {
+            try {
+              final val = int.parse(replyLengthLimit);
+              Get.back();
+              ReplyItemGrpc.replyLengthLimit = val == 0 ? null : val;
+              await GStorage.setting.put(SettingBoxKey.replyLengthLimit, val);
+              setState();
+            } catch (e) {
+              SmartDialog.showToast(e.toString());
+            }
+          },
+          child: const Text('确定'),
+        ),
+      ],
+    ),
+  );
+}
+
+void _showDmHeightDialog(BuildContext context, VoidCallback setState) {
+  String danmakuLineHeight = Pref.danmakuLineHeight.toString();
+  showDialog(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: const Text('弹幕行高'),
+      content: TextFormField(
+        autofocus: true,
+        initialValue: danmakuLineHeight,
+        keyboardType: const .numberWithOptions(decimal: true),
+        onChanged: (value) => danmakuLineHeight = value,
+        inputFormatters: FilteringText.decimal,
+      ),
+      actions: [
+        TextButton(
+          onPressed: Get.back,
+          child: Text(
+            '取消',
+            style: TextStyle(color: ColorScheme.of(context).outline),
+          ),
+        ),
+        TextButton(
+          onPressed: () async {
+            try {
+              final val = max(
+                1.0,
+                double.parse(danmakuLineHeight).toPrecision(1),
+              );
+              Get.back();
+              await GStorage.setting.put(SettingBoxKey.danmakuLineHeight, val);
+              setState();
+            } catch (e) {
+              SmartDialog.showToast(e.toString());
+            }
+          },
+          child: const Text('确定'),
         ),
       ],
     ),
