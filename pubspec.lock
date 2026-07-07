@@ -243,8 +243,8 @@ packages:
     description:
       path: "."
       ref: main
-      resolved-ref: "435063d093bdc0dde70616a2c30552411c9e13e0"
-      url: "https://github.com/bggRGjQaUbCoE/canvas_danmaku.git"
+      resolved-ref: a671d192051f44693228e8f51edf554aa045f6eb
+      url: "https://github.com/Starfallan/canvas_danmaku.git"
     source: git
     version: "0.2.6"
   catcher_2:
