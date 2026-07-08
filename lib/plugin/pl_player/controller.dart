@@ -449,6 +449,9 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   late final fastForBackwardDuration = Duration(
     seconds: fastForBackwardInSeconds,
   );
+  late final fastForBackwardDuration_ = Duration(
+    seconds: Pref.fastForBackwardDuration_,
+  );
 
   late final horizontalSeasonPanel = Pref.horizontalSeasonPanel;
   late final preInitPlayer = Pref.preInitPlayer;
