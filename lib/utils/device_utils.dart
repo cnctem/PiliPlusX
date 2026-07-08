@@ -38,5 +38,5 @@ abstract final class DeviceUtils {
     }
   }
 
-  static const desktopMinSize = nativeapi.Size(width: 400, height: 720);
+  static const desktopMinSize = nativeapi.Size(width: 140, height: 140);
 }
