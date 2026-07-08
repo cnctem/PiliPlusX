@@ -124,10 +124,6 @@ class _MainAppState extends PopScopeState<MainApp>
         _mainController.refreshRecommendations();
   }
 
-  @pragma('vm:prefer-inline')
-  static void _onBack() {
-    if (Platform.isAndroid) {
-      AndroidHelper.back();
     }
   }
 

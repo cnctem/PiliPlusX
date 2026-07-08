@@ -19,6 +19,8 @@ import 'package:PiliPlus/utils/cache_manager.dart';
 import 'package:PiliPlus/utils/danmaku_font.dart';
 import 'package:PiliPlus/utils/date_utils.dart';
 import 'package:PiliPlus/utils/desktop/calc_window_position.dart';
+import 'package:PiliPlus/utils/desktop/tray_controller.dart';
+import 'package:PiliPlus/utils/desktop/window_controller.dart';
 import 'package:PiliPlus/utils/device_utils.dart';
 import 'package:PiliPlus/utils/extension/core_palettes_ext.dart';
 import 'package:PiliPlus/utils/extension/theme_ext.dart';
@@ -254,6 +256,13 @@ void _onBack() {
   final navigator = Get.key.currentState!;
   if (navigator.canPop()) {
     navigator.pop();
+  } else if (PlatformUtils.isDesktop) {
+    if (TrayController.instance.showTrayIcon &&
+        WindowController.instance.minimizeOnExit) {
+      WindowController.instance.toggleVisibility();
+    } else {
+      WindowController.instance.onClose();
+    }
   }
 }
 
