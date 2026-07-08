@@ -6,6 +6,7 @@ import 'package:PiliPlus/pages/common/common_controller.dart'
 import 'package:PiliPlus/pages/common/common_list_controller.dart';
 import 'package:PiliPlus/utils/extension/scroll_controller_ext.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
+import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 
 class RcmdController extends CommonListController with RefreshImplMixin {
   late bool enableSaveLastData = Pref.enableSaveLastData;
@@ -64,10 +65,11 @@ class RcmdController extends CommonListController with RefreshImplMixin {
   }
 
   @override
-  Future<void> onRefresh() {
+  Future<void> onRefresh() async {
     page = 0;
     isEnd = false;
-    return queryData();
+    await queryData();
+    SmartDialog.showToast('推荐已刷新');
   }
 
   void toTopAndRefresh() {
