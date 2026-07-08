@@ -471,6 +471,8 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   late final bool autoExitFullscreen = Pref.autoExitFullscreen;
   late final bool autoPlayEnable = Pref.autoPlayEnable;
   late final bool enableVerticalExpand = Pref.enableVerticalExpand;
+  late final bool enableLandscapeAutoFullscreen =
+      Pref.enableLandscapeAutoFullscreen;
   late final bool pipNoDanmaku = Pref.pipNoDanmaku;
 
   late final bool tempPlayerConf = Pref.tempPlayerConf;
@@ -603,6 +605,7 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   bool visible = true;
 
   DeviceOrientation? _orientation;
+  bool _initialOrientationHandled = false;
   late final checkIsAutoRotate = Platform.isAndroid && mode != .gravity;
   StreamSubscription<OrientationParams>? _orientationListener;
 
@@ -614,6 +617,12 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   void _onOrientationChanged(OrientationParams param) {
     _orientation = param.orientation;
     if (Platform.isIOS && !visible) return;
+    if (!_initialOrientationHandled) {
+      _initialOrientationHandled = true;
+      if (enableLandscapeAutoFullscreen) {
+        return;
+      }
+    }
     if (controlsLock.value) return;
     final orientation = param.orientation;
     final isFullScreen = this.isFullScreen.value;
@@ -627,7 +636,9 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
     }
     switch (orientation) {
       case .portraitUp:
-        if (!horizontalScreen && !_isVertical && isFullScreen) {
+        if (!_isVertical && controlsLock.value) return;
+        if (!_isVertical && isFullScreen &&
+            (!horizontalScreen || enableLandscapeAutoFullscreen)) {
           if (!isManualFS) {
             triggerFullScreen(status: false, orientation: orientation);
           }
@@ -638,13 +649,15 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
         if (!horizontalScreen) return;
         portraitDownMode();
       case .landscapeLeft:
-        if (!horizontalScreen && !isFullScreen) {
+        if ((!horizontalScreen || enableLandscapeAutoFullscreen) &&
+            !isFullScreen) {
           triggerFullScreen(orientation: orientation, isManualFS: false);
         } else {
           landscapeLeftMode();
         }
       case .landscapeRight:
-        if (!horizontalScreen && !isFullScreen) {
+        if ((!horizontalScreen || enableLandscapeAutoFullscreen) &&
+            !isFullScreen) {
           triggerFullScreen(orientation: orientation, isManualFS: false);
         } else {
           landscapeRightMode();
