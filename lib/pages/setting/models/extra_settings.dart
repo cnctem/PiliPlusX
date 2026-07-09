@@ -91,6 +91,13 @@ List<SettingsModel> get extraSettings => [
     setKey: SettingBoxKey.badCertificateCallback,
   ),
   const SwitchModel(
+  if (Platform.isAndroid)
+    getSaveImgPathModel(
+      title: '图片&截图 保存路径',
+      imgPathKey: SettingBoxKey.imageSavePath,
+      screenshotPathKey: SettingBoxKey.saveScreenshotPath,
+      suffix: 'bili',
+    ),
     title: '使用外部浏览器打开链接',
     leading: Icon(Icons.open_in_browser),
     setKey: SettingBoxKey.openInBrowser,

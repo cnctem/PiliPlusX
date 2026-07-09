@@ -160,6 +160,7 @@ abstract final class SettingBoxKey {
       downloadPath = 'downloadPath',
       cachePlayInfo = 'cachePlayInfo',
       imageSavePath = 'imageSavePath',
+      saveScreenshotPath = 'saveScreenshotPath',
       followOrderType = 'followOrderType',
       enableImgMenu = 'enableImgMenu',
       showDynDispute = 'showDynDispute',
