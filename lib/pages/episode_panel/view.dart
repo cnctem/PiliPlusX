@@ -60,10 +60,10 @@ class EpisodePanel extends CommonSlidePage {
   final CommonIntroController introController;
 
   @override
-  State<EpisodePanel> createState() => _EpisodePanelState();
+  State<EpisodePanel> createState() => EpisodePanelState();
 }
 
-class _EpisodePanelState extends State<EpisodePanel>
+class EpisodePanelState extends State<EpisodePanel>
     with TickerProviderStateMixin, CommonSlideMixin {
   ColorScheme get colorScheme => theme.colorScheme;
   late final _type = widget.type;
@@ -87,6 +87,10 @@ class _EpisodePanelState extends State<EpisodePanel>
   // pgc
   late PgcInfoModel _pgcItem;
   late final _pgcController = _introController as PgcIntroController;
+
+  /// 当前激活子列表的滚动控制器（供视频页键盘滚动播放列表使用）
+  ScrollController get activeScrollController =>
+      _itemScrollController[_currentTabIndex.value];
 
   // fav
   late final int _seasonId;
