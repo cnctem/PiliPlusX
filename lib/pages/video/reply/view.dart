@@ -24,15 +24,11 @@ class VideoReplyPanel extends StatefulWidget {
     this.replyLevel = 1,
     required this.heroTag,
     required this.isNested,
-    this.pageScrollController,
   });
 
   final int replyLevel;
   final String heroTag;
   final bool isNested;
-
-  /// 嵌套在页面滚动（竖屏）时由页面传入的整页滚动控制器，键盘滚动评论区用
-  final ScrollController? pageScrollController;
 
   @override
   State<VideoReplyPanel> createState() => _VideoReplyPanelState();
@@ -79,15 +75,11 @@ class _VideoReplyPanelState extends State<VideoReplyPanel>
         onRefresh: controller.onRefresh,
         isClampingScrollPhysics: widget.isNested,
         child: ScaffoldLayout(
-          body: KeyboardScrollable(
+          body: CustomScrollView(
             controller: widget.isNested
-                ? widget.pageScrollController
+                ? null
                 : controller.scrollController,
-            child: CustomScrollView(
-              controller: widget.isNested
-                  ? null
-                  : controller.scrollController,
-              physics: const AlwaysScrollableScrollPhysics(),
+            physics: const AlwaysScrollableScrollPhysics(),
             key: const PageStorageKey(_VideoReplyPanelState),
             slivers: [
               SliverFloatingHeaderWidget(
@@ -126,7 +118,6 @@ class _VideoReplyPanelState extends State<VideoReplyPanel>
               ),
               Obx(() => _buildBody(controller.loadingState.value)),
             ],
-            ),
           ),
           fab: SlideTransition(
             position: fabAnimation,
