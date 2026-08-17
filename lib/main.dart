@@ -134,6 +134,7 @@ void main() async {
         ),
       );
     }
+    await setupServiceLocator();
   } else if (Platform.isMacOS || Platform.isLinux) {
     await setupServiceLocator();
   }
