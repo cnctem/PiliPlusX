@@ -61,6 +61,11 @@ class AudioSessionHandler {
   }
 
   void _onInterrupted(AudioInterruptionEvent event) {
+    if (event.begin &&
+        event.type == AudioInterruptionType.unknown &&
+        Pref.mixWithOthers) {
+      return;
+    }
     if (event.begin) {
       final player = PlPlayerController.instance;
       switch (event.type) {
