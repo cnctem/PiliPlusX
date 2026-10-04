@@ -37,6 +37,7 @@ abstract final class SettingBoxKey {
   static const String enableVerticalExpand = 'enableVerticalExpand',
       feedBackEnable = 'feedBackEnable',
       enableLongShowControl = 'enableLongShowControl',
+      enableHoverShowControls = 'enableHoverShowControls',
       horizontalScreen = 'horizontalScreen',
       CDNService = 'CDNService',
       customCDNUrl = 'customCDNUrl',

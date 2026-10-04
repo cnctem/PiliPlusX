@@ -464,6 +464,8 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
   late final enableSlideVolumeBrightness = Pref.enableSlideVolumeBrightness;
   late final enableSlideFS = Pref.enableSlideFS;
   late final enableScrollVolume = Pref.enableScrollVolume;
+  // PC 端鼠标在画面任意位置移动即显示控件；关闭后仅在上下边缘悬停时显示
+  late final RxBool enableHoverShowControls = Pref.enableHoverShowControls.obs;
   late final enableDragSubtitle = Pref.enableDragSubtitle;
   late final fastForBackwardInSeconds = Pref.fastForBackwardDuration;
   late final fastForBackwardDuration = Duration(
@@ -1333,6 +1335,12 @@ class PlPlayerController with BlockConfigMixin, AudioNormalizationMixin {
       }
       _timer = null;
     });
+  }
+
+  /// 取消自动隐藏（如指针停留在控制条上时，不再倒计时隐藏）
+  void cancelHideTask() {
+    _timer?.cancel();
+    _timer = null;
   }
 
   void onSeekStart(int seekFrom) {

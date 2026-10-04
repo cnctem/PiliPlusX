@@ -915,6 +915,11 @@ abstract final class Pref {
   static bool get enableLongShowControl =>
       _setting.get(SettingBoxKey.enableLongShowControl, defaultValue: false);
 
+  static bool get enableHoverShowControls => _setting.get(
+    SettingBoxKey.enableHoverShowControls,
+    defaultValue: true,
+  );
+
   static double get bufferSize =>
       _setting.get(SettingBoxKey.bufferSize, defaultValue: 4.0);
 
