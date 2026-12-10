@@ -33,37 +33,37 @@ void showReplyCopyDialog(
               buttonItems.add(
                 ContextMenuButtonItem(
                   onPressed: () {
-                    String text = RegExp.escape(state.selectedText!);
-                    if (ReplyGrpc.enableFilter) text = '|$text';
+                    final escapedText = RegExp.escape(state.selectedText!);
 
                     showConfirmDialog(
                       context: context,
-                      title: const Text('是否确认评论过滤的变更：'),
-                      content: Text.rich(
-                        TextSpan(
-                          text: ReplyGrpc.replyRegExp.pattern,
-                          children: [
-                            TextSpan(
-                              text: text,
-                              style: const TextStyle(
-                                color: Colors.green,
-                                fontWeight: .bold,
-                              ),
-                            ),
-                          ],
+                      title: const Text('是否将以下内容加入评论过滤：'),
+                      content: Text(
+                        escapedText,
+                        style: const TextStyle(
+                          color: Colors.green,
+                          fontWeight: .bold,
                         ),
                       ),
                       onConfirm: () {
-                        final filter = ReplyGrpc.replyRegExp.pattern + text;
-                        ReplyGrpc.replyRegExp = RegExp(
-                          filter,
-                          caseSensitive: true,
+                        final currentStored = Pref.banWordForReply;
+                        final existingKeywords = Pref.parseBanWordItems(
+                          currentStored,
                         );
-                        ReplyGrpc.enableFilter = true;
+                        if (existingKeywords.contains(escapedText)) {
+                          SmartDialog.showToast('该关键词已在过滤列表中');
+                          return;
+                        }
+                        final newStored = [
+                          ...existingKeywords,
+                          escapedText,
+                        ].join('\n');
                         GStorage.setting.put(
                           SettingBoxKey.banWordForReply,
-                          filter,
+                          newStored,
                         );
+                        ReplyGrpc.replyRegExp = Pref.compileBanWord(newStored);
+                        ReplyGrpc.enableFilter = true;
                         SmartDialog.showToast('已保存');
                       },
                     );

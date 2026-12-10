@@ -6,17 +6,25 @@ import 'package:PiliPlus/grpc/url.dart';
 import 'package:PiliPlus/http/loading_state.dart';
 import 'package:PiliPlus/utils/global_data.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
+import 'package:PiliPlus/utils/user_whitelist.dart';
 import 'package:fixnum/fixnum.dart';
 
 abstract final class ReplyGrpc {
   static bool antiGoodsReply = Pref.antiGoodsReply;
   static var blockAtOnlyReply = Pref.blockAtOnlyReply;
   static var blockReplyAtCount = Pref.blockReplyAtCount;
-  static RegExp replyRegExp = RegExp(
-    Pref.banWordForReply,
-    caseSensitive: false,
+  static List<RegExp> replyRegExp = Pref.compileBanWord(Pref.banWordForReply);
+  static bool enableFilter = replyRegExp.isNotEmpty;
+  static List<RegExp> replyUpNameRegExp = Pref.compileBanWord(
+    Pref.banWordForReplyUpName,
   );
-  static bool enableFilter = replyRegExp.pattern.isNotEmpty;
+  static bool enableUpNameFilter = replyUpNameRegExp.isNotEmpty;
+  static Map<int, String> replyBlockedMids = Pref.replyBlockedMids;
+  static int replyMinLevel = Pref.replyMinLevel;
+  static bool keepUpOwnerReply = Pref.keepUpOwnerReply;
+  static bool keepUpTopReply = Pref.keepUpTopReply;
+  static bool keepUpLikeReply = Pref.keepUpLikeReply;
+  static bool keepUpReplyReply = Pref.keepUpReplyReply;
 
   // static Future replyInfo({required int rpid}) {
   //   return _request(
@@ -96,12 +104,30 @@ abstract final class ReplyGrpc {
         reply.content.atNameToMid.length >= blockReplyAtCount!;
   }
 
-  static bool needRemoveGrpc(ReplyInfo reply) {
-    return GlobalData().blackMids.contains(reply.mid.toInt()) ||
-        _blockReplyAtCount(reply) ||
-        _blockAtOnlyReply(reply) ||
-        (antiGoodsReply && _needRemoveGoodGrpc(reply)) ||
-        (enableFilter && replyRegExp.hasMatch(reply.content.message));
+  static bool needRemoveGrpc(
+    ReplyInfo reply, {
+    Int64? upMid,
+  }) {
+    final mid = reply.mid.toInt();
+    if (replyBlockedMids.isNotEmpty && replyBlockedMids.containsKey(mid)) {
+      return true;
+    }
+    // 场景屏蔽优先；共享白名单豁免全局黑名单和后续过滤。
+    if (UserWhitelist.contains(mid)) return false;
+    if (GlobalData().blackMids.contains(mid)) return true;
+    if (_blockReplyAtCount(reply)) return true;
+    if (_blockAtOnlyReply(reply)) return true;
+    if (antiGoodsReply && _needRemoveGoodGrpc(reply)) return true;
+    final replyControl = reply.replyControl;
+    if (keepUpOwnerReply && upMid != null && reply.mid == upMid) return false;
+    if (keepUpTopReply && replyControl.isUpTop) return false;
+    if (keepUpLikeReply && replyControl.upLike) return false;
+    if (keepUpReplyReply && replyControl.upReply) return false;
+    return (replyMinLevel > 0 && reply.member.level.toInt() < replyMinLevel) ||
+        (enableFilter && replyRegExp.hasMatch(reply.content.message)) ||
+        (enableUpNameFilter &&
+            reply.member.name.isNotEmpty &&
+            replyUpNameRegExp.hasMatch(reply.member.name));
   }
 
   static Future<LoadingState<MainListReply>> mainList({
@@ -128,21 +154,29 @@ abstract final class ReplyGrpc {
       MainListReply.fromBuffer,
     );
     if (res case Success(:final response)) {
+      final upMid = response.subjectControl.upMid;
       // keyword filter
       if (response.hasUpTop()) {
         final topReply = response.upTop;
-        if (needRemoveGrpc(topReply)) {
+        if (needRemoveGrpc(topReply, upMid: upMid)) {
           response.clearUpTop();
         } else {
-          topReply.replies.removeWhere(needRemoveGrpc);
+          topReply.replies.removeWhere(
+            (item) => needRemoveGrpc(item, upMid: upMid),
+          );
         }
       }
 
       if (response.replies.isNotEmpty) {
         response.replies.removeWhere((item) {
-          final hasMatch = needRemoveGrpc(item);
+          final hasMatch = needRemoveGrpc(
+            item,
+            upMid: upMid,
+          );
           if (!hasMatch && item.replies.isNotEmpty) {
-            item.replies.removeWhere(needRemoveGrpc);
+            item.replies.removeWhere((item) {
+              return needRemoveGrpc(item, upMid: upMid);
+            });
           }
           return hasMatch;
         });
@@ -186,16 +220,15 @@ abstract final class ReplyGrpc {
       ),
       DetailListReply.fromBuffer,
     );
-    return res
-      ..dataOrNull?.root.replies.removeWhere(
-        removed == null
-            ? needRemoveGrpc
-            : (i) {
-                final flag = needRemoveGrpc(i);
-                if (flag) removed[i.id] = i;
-                return flag;
-              },
-      );
+    if (res case Success(:final response)) {
+      final upMid = response.subjectControl.upMid;
+      response.root.replies.removeWhere((item) {
+        final flag = needRemoveGrpc(item, upMid: upMid);
+        if (flag) removed?[item.id] = item;
+        return flag;
+      });
+    }
+    return res;
   }
 
   static Future<LoadingState<FoldListResp>> foldList({
@@ -233,7 +266,13 @@ abstract final class ReplyGrpc {
       ),
       DialogListReply.fromBuffer,
     );
-    return res..dataOrNull?.replies.removeWhere(needRemoveGrpc);
+    if (res case Success(:final response)) {
+      final upMid = response.subjectControl.upMid;
+      response.replies.removeWhere((item) {
+        return needRemoveGrpc(item, upMid: upMid);
+      });
+    }
+    return res;
   }
 
   static Future<LoadingState<SearchItemReply>> searchItem({

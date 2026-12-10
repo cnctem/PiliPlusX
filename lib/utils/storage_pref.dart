@@ -51,6 +51,16 @@ import 'package:get/get.dart';
 import 'package:hive_ce/hive.dart';
 import 'package:material_ui/material_ui.dart';
 
+/// 关键词过滤规则列表的匹配入口，语义等价于逐项独立匹配、命中任一。
+extension RegExpListMatch on List<RegExp> {
+  bool hasMatch(String input) {
+    for (final rule in this) {
+      if (rule.hasMatch(input)) return true;
+    }
+    return false;
+  }
+}
+
 abstract final class Pref {
   static final Box _setting = GStorage.setting;
   static final Box _video = GStorage.video;
@@ -66,11 +76,185 @@ abstract final class Pref {
     ),
   );
 
-  static Set<int> get blackMids =>
-      _localCache.get(LocalCacheKey.blackMids, defaultValue: <int>{});
+  static Set<int> get blackMids {
+    final data = _localCache.get(
+      LocalCacheKey.blackMids,
+      defaultValue: <int>{},
+    );
+    // 处理 JSON 导入时可能为 List 的情况
+    if (data is List) {
+      final set = data.whereType<int>().toSet();
+      if (set.isNotEmpty) {
+        _localCache.put(LocalCacheKey.blackMids, set);
+      }
+      return set;
+    }
+    return data is Set<int> ? data : <int>{};
+  }
 
   static set blackMids(Set<int> blackMidsSet) =>
       _localCache.put(LocalCacheKey.blackMids, blackMidsSet);
+
+  static Set<int> get dynamicsBlockedMids {
+    final data = _localCache.get(
+      LocalCacheKey.dynamicsBlockedMids,
+      defaultValue: <int>{},
+    );
+    // 处理 JSON 导入时可能为 List 的情况
+    if (data is List) {
+      final set = data.whereType<int>().toSet();
+      if (set.isNotEmpty) {
+        _localCache.put(LocalCacheKey.dynamicsBlockedMids, set);
+      }
+      return set;
+    }
+    return data is Set<int> ? data : <int>{};
+  }
+
+  static set dynamicsBlockedMids(Set<int> blockedMidsSet) {
+    _localCache.put(LocalCacheKey.dynamicsBlockedMids, blockedMidsSet);
+  }
+
+  static Map<int, String> get whitelistMids {
+    final data = _localCache.get(LocalCacheKey.whitelistMids);
+
+    if (data is Set) {
+      final map = <int, String>{};
+      for (final mid in data) {
+        if (mid is int) {
+          map[mid] = 'UID:$mid';
+        }
+      }
+      _localCache.put(LocalCacheKey.whitelistMids, map);
+      return map;
+    }
+
+    if (data is Map) {
+      final map = <int, String>{};
+      for (final entry in data.entries) {
+        final key = entry.key;
+        final value = entry.value;
+
+        int? uid;
+        if (key is int) {
+          uid = key;
+        } else if (key is String) {
+          uid = int.tryParse(key);
+        }
+
+        if (uid != null && value is String) {
+          map[uid] = value;
+        }
+      }
+
+      if (map.isNotEmpty && data.keys.first is! int) {
+        _localCache.put(LocalCacheKey.whitelistMids, map);
+      }
+
+      return map;
+    }
+
+    return <int, String>{};
+  }
+
+  static set whitelistMids(Map<int, String> whitelistMidsMap) {
+    _localCache.put(LocalCacheKey.whitelistMids, whitelistMidsMap);
+  }
+
+  static Map<int, String> get recommendBlockedMids {
+    final data = _localCache.get(LocalCacheKey.recommendBlockedMids);
+
+    // 向后兼容：如果是旧的 Set<int> 格式，转换为 Map<int, String>
+    if (data is Set) {
+      final map = <int, String>{};
+      for (final mid in data) {
+        if (mid is int) {
+          map[mid] = 'UID:$mid'; // 旧数据使用默认名称
+        }
+      }
+      // 自动迁移数据
+      _localCache.put(LocalCacheKey.recommendBlockedMids, map);
+      return map;
+    }
+
+    // 如果是新格式 Map，需要处理 key 可能是 String 的情况（JSON 导入）
+    if (data is Map) {
+      final map = <int, String>{};
+      for (final entry in data.entries) {
+        final key = entry.key;
+        final value = entry.value;
+
+        // 处理 key：可能是 int 或 String（JSON 导入时）
+        int? uid;
+        if (key is int) {
+          uid = key;
+        } else if (key is String) {
+          uid = int.tryParse(key);
+        }
+
+        // 处理 value：确保是 String
+        if (uid != null && value is String) {
+          map[uid] = value;
+        }
+      }
+
+      // 如果经过转换，保存标准格式
+      if (map.isNotEmpty && data.keys.first is! int) {
+        _localCache.put(LocalCacheKey.recommendBlockedMids, map);
+      }
+
+      return map;
+    }
+
+    // 默认返回空 Map
+    return <int, String>{};
+  }
+
+  static set recommendBlockedMids(Map<int, String> blockedMidsMap) {
+    _localCache.put(LocalCacheKey.recommendBlockedMids, blockedMidsMap);
+  }
+
+  static Map<int, String> get replyBlockedMids {
+    final data = _localCache.get(LocalCacheKey.replyBlockedMids);
+
+    if (data is Set) {
+      final map = <int, String>{};
+      for (final mid in data) {
+        if (mid is int) {
+          map[mid] = 'UID:$mid';
+        }
+      }
+      _localCache.put(LocalCacheKey.replyBlockedMids, map);
+      return map;
+    }
+
+    if (data is Map) {
+      final map = <int, String>{};
+      for (final entry in data.entries) {
+        final key = entry.key;
+        final value = entry.value;
+        int? uid;
+        if (key is int) {
+          uid = key;
+        } else if (key is String) {
+          uid = int.tryParse(key);
+        }
+        if (uid != null && value is String) {
+          map[uid] = value;
+        }
+      }
+      if (map.isNotEmpty && data.keys.first is! int) {
+        _localCache.put(LocalCacheKey.replyBlockedMids, map);
+      }
+      return map;
+    }
+
+    return <int, String>{};
+  }
+
+  static set replyBlockedMids(Map<int, String> blockedMidsMap) {
+    _localCache.put(LocalCacheKey.replyBlockedMids, blockedMidsMap);
+  }
 
   static RuleFilter get danmakuFilterRule => _localCache.get(
     LocalCacheKey.danmakuFilterRules,
@@ -1253,4 +1437,114 @@ abstract final class Pref {
     SettingBoxKey.enableLandscapeAutoFullscreen,
     defaultValue: false,
   );
+
+  /// 解析关键词存储串，返回可追加的独立列表。
+  /// 支持旧格式（`|` 分隔）与新格式（`\n` 分隔）。
+  static List<String> parseBanWordItems(String stored) {
+    if (stored.isEmpty) return [];
+    // 不含换行但含 `|`：可能是旧格式的多关键词，也可能是用户手写的一条正则
+    if (!stored.contains('\n') && stored.contains('|')) {
+      final parts = stored
+          .split('|')
+          .map((e) => e.trim())
+          .where((e) => e.isNotEmpty)
+          .toList();
+      if (parts.length > 1) {
+        final hasComplexRegex = parts.any(
+          (p) =>
+              p.contains('(') ||
+              p.contains('[') ||
+              p.contains('{') ||
+              p.contains('\\') ||
+              p.contains('^') ||
+              p.contains('\$'),
+        );
+        // 含正则语法时整串视作一条正则，不拆
+        if (hasComplexRegex) return [stored];
+      } else {
+        return [stored];
+      }
+      return parts;
+    }
+    return stored
+        .split('\n')
+        .map((e) => e.trim())
+        .where((e) => e.isNotEmpty)
+        .toList();
+  }
+
+  /// 逐项编译关键词为独立正则，命中任一即过滤。
+  /// 单项非法时只跳过该项，不影响同列表其他项。
+  static List<RegExp> compileBanWord(String stored) {
+    final rules = <RegExp>[];
+    for (final item in parseBanWordItems(stored)) {
+      try {
+        rules.add(RegExp(item, caseSensitive: false));
+      } on FormatException catch (e) {
+        debugPrint('Invalid ban word pattern ignored: $item ($e)');
+      }
+    }
+    return rules;
+  }
+
+  /// 单项是否可以编译为正则，与 [compileBanWord] 使用同一套选项。
+  static bool isBanWordPatternValid(String pattern) {
+    try {
+      RegExp(pattern, caseSensitive: false);
+      return true;
+    } on FormatException {
+      return false;
+    }
+  }
+
+  static bool get removeBlockedRcmd =>
+      _setting.get(SettingBoxKey.removeBlockedRcmd, defaultValue: false);
+
+  static bool get removeBlockedDyn =>
+      _setting.get(SettingBoxKey.removeBlockedDyn, defaultValue: false);
+
+  static bool get removeOnlyFansVideoDyn =>
+      _setting.get(SettingBoxKey.removeOnlyFansVideoDyn, defaultValue: false);
+
+  static bool get removeDynVideoDyn =>
+      _setting.get(SettingBoxKey.removeDynVideoDyn, defaultValue: false);
+
+  static int get replyMinLevel =>
+      _setting.get(SettingBoxKey.replyMinLevel, defaultValue: 0);
+
+  static set replyMinLevel(int v) =>
+      _setting.put(SettingBoxKey.replyMinLevel, v);
+
+  static bool get keepUpOwnerReply =>
+      _setting.get(SettingBoxKey.keepUpOwnerReply, defaultValue: true);
+
+  static bool get keepUpTopReply =>
+      _setting.get(SettingBoxKey.keepUpTopReply, defaultValue: true);
+
+  static bool get keepUpLikeReply =>
+      _setting.get(SettingBoxKey.keepUpLikeReply, defaultValue: false);
+
+  static bool get keepUpReplyReply =>
+      _setting.get(SettingBoxKey.keepUpReplyReply, defaultValue: false);
+
+  static bool get applyFilterToHotVideos => _setting.get(
+    SettingBoxKey.applyFilterToHotVideos,
+    defaultValue: false,
+  );
+
+  static bool get applyFilterToRankVideos => _setting.get(
+    SettingBoxKey.applyFilterToRankVideos,
+    defaultValue: false,
+  );
+
+  static bool get applyFilterToSearch => _setting.get(
+    SettingBoxKey.applyFilterToSearch,
+    defaultValue: false,
+  );
+
+  static String get banWordForRecommendUpName =>
+      _setting.get(SettingBoxKey.banWordForRecommendUpName, defaultValue: '');
+
+  static String get banWordForReplyUpName =>
+      _setting.get(SettingBoxKey.banWordForReplyUpName, defaultValue: '');
 }

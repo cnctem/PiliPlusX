@@ -7,6 +7,8 @@ import 'package:PiliPlus/models/common/setting_type.dart';
 import 'package:PiliPlus/pages/about/view.dart';
 import 'package:PiliPlus/pages/login/controller.dart';
 import 'package:PiliPlus/pages/setting/common_setting.dart';
+import 'package:PiliPlus/pages/setting/dynamics_setting.dart';
+import 'package:PiliPlus/pages/setting/reply_setting.dart';
 import 'package:PiliPlus/pages/setting/widgets/multi_select_dialog.dart';
 import 'package:PiliPlus/pages/webdav/view.dart';
 import 'package:PiliPlus/utils/accounts.dart';
@@ -128,6 +130,8 @@ class _SettingPageState extends State<SettingPage> {
                   Expanded(
                     flex: 6,
                     child: switch (_type) {
+                      .dynSetting => const DynamicsSetting(showAppBar: false),
+                      .replySetting => const ReplySetting(showAppBar: false),
                       .webdavSetting => const WebDavSettingPage(
                         showAppBar: false,
                       ),
@@ -151,6 +155,8 @@ class _SettingPageState extends State<SettingPage> {
     if (_isPortrait) {
       Get.to(
         () => switch (type) {
+          .dynSetting => const DynamicsSetting(),
+          .replySetting => const ReplySetting(),
           .webdavSetting => const WebDavSettingPage(),
           .about => const AboutPage(),
           _ => CommonSetting(settingType: type),

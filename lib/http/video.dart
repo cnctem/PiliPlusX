@@ -32,6 +32,7 @@ import 'package:PiliPlus/utils/app_sign.dart';
 import 'package:PiliPlus/utils/extension/string_ext.dart';
 import 'package:PiliPlus/utils/global_data.dart';
 import 'package:PiliPlus/utils/id_utils.dart';
+import 'package:PiliPlus/utils/parse_int.dart';
 import 'package:PiliPlus/utils/recommend_filter.dart';
 import 'package:PiliPlus/utils/request_utils.dart';
 import 'package:PiliPlus/utils/storage.dart';
@@ -45,8 +46,8 @@ import 'package:protobuf/protobuf.dart';
 
 /// view层根据 status 判断渲染逻辑
 abstract final class VideoHttp {
-  static RegExp zoneRegExp = RegExp(Pref.banWordForZone, caseSensitive: false);
-  static bool enableFilter = zoneRegExp.pattern.isNotEmpty;
+  static List<RegExp> zoneRegExp = Pref.compileBanWord(Pref.banWordForZone);
+  static bool enableFilter = zoneRegExp.isNotEmpty;
 
   // 首页推荐视频
   //
@@ -108,6 +109,7 @@ abstract final class VideoHttp {
   static bool _filterWebRcmd(dynamic i) {
     if (i['goto'] != 'av') return true;
     if (i['owner'] != null &&
+        !RecommendFilter.isWhitelisted(safeToInt(i['owner']['mid'])) &&
         GlobalData().blackMids.contains(i['owner']['mid'])) {
       return true;
     }
@@ -117,8 +119,15 @@ abstract final class VideoHttp {
   static bool _filterAppRcmd(dynamic i) {
     if (i['card_goto'] == 'ad_av' ||
         i['card_goto'] == 'ad_web_s' ||
-        i['ad_info'] != null ||
-        i['can_play'] != 1) {
+        i['ad_info'] != null) {
+      return true;
+    }
+    final isWhitelisted = RecommendFilter.isWhitelisted(
+      safeToInt(i['args']?['up_id']),
+    );
+    if (isWhitelisted) return false;
+    // 「屏蔽无法播放的推荐」是本 fork 的开关，上游无条件过滤
+    if (Pref.removeBlockedRcmd && i['can_play'] != 1) {
       return true;
     }
     if (i['args'] != null &&
@@ -185,10 +194,10 @@ abstract final class VideoHttp {
         },
       ),
     );
+
     if (res.data['code'] == 0) {
       final list = <RcmdVideoItemAppModel>[];
       for (final i in res.data['data']['items']) {
-        // 屏蔽推广和拉黑用户
         if (_filterAppRcmd(i)) continue;
         final videoItem = RcmdVideoItemAppModel.fromJson(i);
         if (!RecommendFilter.filterWithExempt(videoItem)) {
@@ -201,18 +210,6 @@ abstract final class VideoHttp {
     }
   }
 
-  static bool _filterHotAndRank(dynamic i) {
-    if (GlobalData().blackMids.contains(i['owner']['mid'])) return false;
-    if (RecommendFilter.filterTitle(i['title'])) return false;
-    if (RecommendFilter.filterLikeRatio(i['stat']['like'], i['stat']['view'])) {
-      return false;
-    }
-    if (enableFilter && i['tname'] != null && zoneRegExp.hasMatch(i['tname'])) {
-      return false;
-    }
-    return true;
-  }
-
   // 最热视频
   static Future<LoadingState<List<HotVideoItemModel>>> hotVideoList({
     required int pn,
@@ -223,12 +220,31 @@ abstract final class VideoHttp {
       queryParameters: {'pn': pn, 'ps': ps},
     );
     if (res.data['code'] == 0) {
-      return Success(
-        (res.data['data']['list'] as List)
-            .where(_filterHotAndRank)
-            .map((e) => HotVideoItemModel.fromJson(e))
-            .toList(),
-      );
+      List<HotVideoItemModel> list = <HotVideoItemModel>[];
+      final applyFullFilter = RecommendFilter.applyFilterToHotVideos;
+      for (final i in res.data['data']['list']) {
+        final mid = safeToInt(i['owner']?['mid']);
+        final isWhitelisted = RecommendFilter.isWhitelisted(mid);
+        // 分区关键词过滤（始终生效，上游原始行为）
+        if (enableFilter &&
+            !isWhitelisted &&
+            i['tname'] != null &&
+            zoneRegExp.hasMatch(i['tname'])) {
+          continue;
+        }
+        if (applyFullFilter) {
+          // 开关开启：全局黑名单 + 完整过滤（时长、播放量、点赞率、标题关键词、推荐屏蔽用户）
+          if (!isWhitelisted &&
+              GlobalData().blackMids.contains(i['owner']['mid'])) {
+            continue;
+          }
+          final item = HotVideoItemModel.fromJson(i);
+          if (!RecommendFilter.filterAll(item)) list.add(item);
+        } else {
+          list.add(HotVideoItemModel.fromJson(i));
+        }
+      }
+      return Success(list);
     } else {
       return Error(res.data['message']);
     }
@@ -943,6 +959,19 @@ abstract final class VideoHttp {
     return null;
   }
 
+  static bool _canAddRank(Map i) {
+    final isWhitelisted = RecommendFilter.isWhitelisted(
+      safeToInt(i['owner']?['mid']),
+    );
+    if (isWhitelisted) {
+      return true;
+    }
+    // 分区关键词过滤（始终生效，上游原始行为）
+    return !(enableFilter &&
+        i['tname'] != null &&
+        zoneRegExp.hasMatch(i['tname']));
+  }
+
   // 视频排行
   static Future<LoadingState<List<HotVideoItemModel>>> getRankVideoList(
     int rid,
@@ -952,12 +981,34 @@ abstract final class VideoHttp {
       queryParameters: await WbiSign.makSign({'rid': rid, 'type': 'all'}),
     );
     if (res.data['code'] == 0) {
-      return Success(
-        (res.data['data']['list'] as List)
-            .where(_filterHotAndRank)
-            .map((e) => HotVideoItemModel.fromJson(e))
-            .toList(),
-      );
+      List<HotVideoItemModel> list = <HotVideoItemModel>[];
+      final applyFullFilter = RecommendFilter.applyFilterToRankVideos;
+      for (final i in res.data['data']['list']) {
+        if (!_canAddRank(i)) continue;
+        final isWhitelisted = RecommendFilter.isWhitelisted(
+          safeToInt(i['owner']?['mid']),
+        );
+        if (applyFullFilter) {
+          // 开关开启：全局黑名单 + 完整过滤（时长、播放量、点赞率、标题关键词、推荐屏蔽用户）
+          if (!isWhitelisted &&
+              GlobalData().blackMids.contains(i['owner']['mid'])) {
+            continue;
+          }
+          final item = HotVideoItemModel.fromJson(i);
+          if (!RecommendFilter.filterAll(item)) list.add(item);
+        } else {
+          list.add(HotVideoItemModel.fromJson(i));
+          // final List? others = i['others'];
+          // if (others != null && others.isNotEmpty) {
+          //   for (final j in others) {
+          //     if (_canAddRank(j)) {
+          //       list.add(HotVideoItemModel.fromJson(j));
+          //     }
+          //   }
+          // }
+        }
+      }
+      return Success(list);
     } else {
       return Error(res.data['message']);
     }
@@ -976,9 +1027,17 @@ abstract final class VideoHttp {
       }),
     );
     if (res.data['code'] == 0) {
+      final items = res.data['result']?['list'] as List?;
+      if (items == null) return const Success(null);
+      final applyFilter = RecommendFilter.applyFilterToRankVideos;
       return Success(
-        (res.data['result']?['list'] as List?)
-            ?.map((e) => PgcRankItemModel.fromJson(e))
+        items
+            .where(
+              (e) =>
+                  !applyFilter ||
+                  !RecommendFilter.filterTitle(e['title'] ?? ''),
+            )
+            .map((e) => PgcRankItemModel.fromJson(e))
             .toList(),
       );
     } else {
@@ -999,9 +1058,17 @@ abstract final class VideoHttp {
       }),
     );
     if (res.data['code'] == 0) {
+      final items = res.data['data']?['list'] as List?;
+      if (items == null) return const Success(null);
+      final applyFilter = RecommendFilter.applyFilterToRankVideos;
       return Success(
-        (res.data['data']?['list'] as List?)
-            ?.map((e) => PgcRankItemModel.fromJson(e))
+        items
+            .where(
+              (e) =>
+                  !applyFilter ||
+                  !RecommendFilter.filterTitle(e['title'] ?? ''),
+            )
+            .map((e) => PgcRankItemModel.fromJson(e))
             .toList(),
       );
     } else {

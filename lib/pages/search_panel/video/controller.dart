@@ -8,6 +8,7 @@ import 'package:PiliPlus/pages/search_panel/controller.dart';
 import 'package:PiliPlus/utils/app_scheme.dart';
 import 'package:PiliPlus/utils/date_utils.dart';
 import 'package:PiliPlus/utils/id_utils.dart';
+import 'package:PiliPlus/utils/recommend_filter.dart';
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:get/get.dart';
 import 'package:material_ui/material_ui.dart';
@@ -75,6 +76,18 @@ class SearchVideoController
   @override
   List<SearchVideoItemModel>? getDataList(SearchVideoData response) {
     return response.list;
+  }
+
+  @override
+  bool customHandleResponse(bool isRefresh, Success<SearchVideoData> response) {
+    final list = response.response.list;
+    if (list != null) {
+      list.removeWhere(
+        (item) =>
+            RecommendFilter.searchShouldRemove(item.owner.mid, item.title),
+      );
+    }
+    return super.customHandleResponse(isRefresh, response);
   }
 
   final Rx<ArchiveFilterType> selectedType = ArchiveFilterType.totalrank.obs;
@@ -281,6 +294,7 @@ class SearchVideoController
                     },
                   ).toList(),
                 ),
+                buildKeywordFilterSection(context, theme, setState),
               ],
             ),
           );

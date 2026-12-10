@@ -1,9 +1,11 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:PiliPlus/http/init.dart';
 import 'package:PiliPlus/utils/accounts.dart';
 import 'package:PiliPlus/utils/accounts/account.dart';
 import 'package:PiliPlus/utils/storage.dart';
+import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_ce/hive.dart';
 
@@ -23,12 +25,35 @@ void main() {
     tempDir = await Directory.systemTemp.createTemp('piliplus-account-test-');
     Hive.init(tempDir.path);
     GStorage.regAdapter();
+    GStorage.setting = await Hive.openBox('setting');
+    GStorage.localCache = await Hive.openBox('localCache');
+    await GStorage.setting.put('buvid', 'test-buvid');
+    Request();
+    Request.dio.interceptors
+      ..clear()
+      ..add(
+        InterceptorsWrapper(
+          onRequest: (options, handler) {
+            handler.resolve(
+              Response(
+                requestOptions: options,
+                statusCode: 200,
+                data: {
+                  'code': 0,
+                  'data': {'b_3': 'test-b3', 'b_4': 'test-b4'},
+                },
+              ),
+            );
+          },
+        ),
+      );
     Accounts.account = await Hive.openBox<LoginAccount>('account');
   });
 
   setUp(() => Accounts.account.clear());
 
   tearDownAll(() async {
+    Request.dio.close(force: true);
     await Hive.close();
     await tempDir.delete(recursive: true);
   });

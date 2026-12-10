@@ -9,6 +9,7 @@ import 'package:PiliPlus/pages/video/reply/widgets/reply_item_grpc.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
+import 'package:PiliPlus/utils/user_whitelist.dart';
 import 'package:flutter/services.dart' show FilteringTextInputFormatter;
 import 'package:flutter_smart_dialog/flutter_smart_dialog.dart';
 import 'package:font_awesome_flutter/font_awesome_flutter.dart';
@@ -17,6 +18,12 @@ import 'package:material_design_icons_flutter/material_design_icons_flutter.dart
 import 'package:material_ui/material_ui.dart' hide RefreshIndicator;
 
 List<SettingsModel> get replySettings => [
+  NormalModel(
+    title: '线程式评论折叠阈值',
+    getSubtitle: () => '当前：「${Pref.foldDepth}」，0为不折叠',
+    leading: const Icon(Icons.compress),
+    onTap: _showReplyDepthDialog,
+  ),
   const SwitchModel(
     title: '显示视频评论',
     leading: Icon(MdiIcons.commentTextOutline),
@@ -56,52 +63,10 @@ List<SettingsModel> get replySettings => [
   if (Platform.isAndroid)
     const SwitchModel(
       title: '使用「哔哩发评反诈」检查评论',
-      leading: Icon(
-        FontAwesomeIcons.b,
-        size: 22,
-      ),
+      leading: Icon(FontAwesomeIcons.b, size: 22),
       setKey: SettingBoxKey.biliSendCommAntifraud,
       defaultVal: false,
     ),
-  SwitchModel(
-    title: '屏蔽带货评论',
-    leading: const Icon(CustomIcons.shopping_bag_not_interested),
-    setKey: SettingBoxKey.antiGoodsReply,
-    defaultVal: false,
-    onChanged: (value) => ReplyGrpc.antiGoodsReply = value,
-  ),
-  const NormalModel(
-    title: '屏蔽评论@数量',
-    getSubtitle: _replyAtBlockSubtitle,
-    leading: Icon(Icons.pin_outlined),
-    onTap: _showReplyAtBlockDialog,
-  ),
-  const SwitchModel(
-    title: '屏蔽只包含@的评论',
-    leading: Icon(Icons.alternate_email),
-    setKey: SettingBoxKey.blockAtOnlyReply,
-    onChanged: _onBlockAtOnlyReplyChanged,
-  ),
-  const SwitchModel(
-    title: '屏蔽复制简介评论',
-    leading: Icon(Icons.summarize),
-    setKey: SettingBoxKey.filterIntro,
-    defaultVal: false,
-  ),
-  getBanWordModel(
-    title: '评论关键词过滤',
-    key: SettingBoxKey.banWordForReply,
-    onChanged: (value) {
-      ReplyGrpc.replyRegExp = value;
-      ReplyGrpc.enableFilter = value.pattern.isNotEmpty;
-    },
-  ),
-  NormalModel(
-    title: '线程式评论折叠阈值',
-    getSubtitle: () => '当前：「${Pref.foldDepth}」，0为不折叠',
-    leading: const Icon(Icons.compress),
-    onTap: _showReplyDepthDialog,
-  ),
   SwitchModel(
     title: '评论区搜索关键词',
     subtitle: '展示评论区搜索关键词',
@@ -134,6 +99,99 @@ List<SettingsModel> get replySettings => [
     onSelected: (value, setState) => GStorage.setting
         .put(SettingBoxKey.reply2SortType, value.index)
         .whenComplete(setState),
+  ),
+  SwitchModel(
+    title: '屏蔽带货评论',
+    subtitle: '过滤包含商品推广的评论',
+    leading: const Icon(CustomIcons.shopping_bag_not_interested),
+    setKey: SettingBoxKey.antiGoodsReply,
+    defaultVal: false,
+    onChanged: (value) => ReplyGrpc.antiGoodsReply = value,
+  ),
+  const NormalModel(
+    title: '屏蔽评论@数量',
+    getSubtitle: _replyAtBlockSubtitle,
+    leading: Icon(Icons.pin_outlined),
+    onTap: _showReplyAtBlockDialog,
+  ),
+  const SwitchModel(
+    title: '屏蔽只包含@的评论',
+    leading: Icon(Icons.alternate_email),
+    setKey: SettingBoxKey.blockAtOnlyReply,
+    onChanged: _onBlockAtOnlyReplyChanged,
+  ),
+  const SwitchModel(
+    title: '屏蔽复制简介评论',
+    leading: Icon(Icons.summarize),
+    setKey: SettingBoxKey.filterIntro,
+    defaultVal: false,
+  ),
+  SwitchModel(
+    title: '保留 UP 主自己的评论',
+    subtitle: '保留 UP 主发布的评论，黑名单和带货屏蔽仍会生效',
+    leading: const Icon(Icons.person_outline),
+    setKey: SettingBoxKey.keepUpOwnerReply,
+    defaultVal: true,
+    onChanged: (value) => ReplyGrpc.keepUpOwnerReply = value,
+  ),
+  SwitchModel(
+    title: '保留置顶评论',
+    subtitle: '保留 UP 主置顶的评论，黑名单和带货屏蔽仍会生效',
+    leading: const Icon(Icons.vertical_align_top_outlined),
+    setKey: SettingBoxKey.keepUpTopReply,
+    defaultVal: true,
+    onChanged: (value) => ReplyGrpc.keepUpTopReply = value,
+  ),
+  SwitchModel(
+    title: '保留 UP 主觉得很赞的评论',
+    subtitle: '保留 UP 主点赞的评论，黑名单和带货屏蔽仍会生效',
+    leading: const Icon(Icons.thumb_up_outlined),
+    setKey: SettingBoxKey.keepUpLikeReply,
+    defaultVal: false,
+    onChanged: (value) => ReplyGrpc.keepUpLikeReply = value,
+  ),
+  SwitchModel(
+    title: '保留 UP 主参与回复的评论',
+    subtitle: '保留 UP 主回复过的评论，黑名单和带货屏蔽仍会生效',
+    leading: const Icon(Icons.mark_chat_read_outlined),
+    setKey: SettingBoxKey.keepUpReplyReply,
+    defaultVal: false,
+    onChanged: (value) => ReplyGrpc.keepUpReplyReply = value,
+  ),
+  getListBanWordModel(
+    title: '评论关键词过滤',
+    key: SettingBoxKey.banWordForReply,
+    onChanged: (value) {
+      ReplyGrpc.replyRegExp = value;
+      ReplyGrpc.enableFilter = value.isNotEmpty;
+    },
+  ),
+  getListBanWordModel(
+    title: '评论用户名称关键词过滤',
+    key: SettingBoxKey.banWordForReplyUpName,
+    onChanged: (value) {
+      ReplyGrpc.replyUpNameRegExp = value;
+      ReplyGrpc.enableUpNameFilter = value.isNotEmpty;
+    },
+    banScope: '评论作者的原始昵称（不含本地备注）',
+  ),
+  getListUidWithNameModel(
+    title: '评论屏蔽用户',
+    getUidsMap: () => Pref.replyBlockedMids,
+    setUidsMap: (mids) {
+      Pref.replyBlockedMids = mids;
+      ReplyGrpc.replyBlockedMids = mids;
+    },
+    onUpdate: () {},
+  ),
+  getListUidWithNameModel(
+    title: '评论白名单用户',
+    leading: const Icon(Icons.person_add_alt_1_outlined),
+    emptySubtitle: '点击添加白名单用户',
+    countSubtitleBuilder: (count) => '已加入白名单 $count 个用户',
+    getUidsMap: () => Pref.whitelistMids,
+    setUidsMap: UserWhitelist.save,
+    onUpdate: () {},
   ),
 ];
 

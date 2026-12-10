@@ -1,6 +1,21 @@
 // ignore_for_file: constant_identifier_names
 
 abstract final class SettingBoxKey {
+  static const String banWordForRecommendUpName = 'banWordForRecommendUpName';
+  static const String banWordForReplyUpName = 'banWordForReplyUpName';
+  static const String removeBlockedRcmd = 'removeBlockedRcmd';
+  static const String removeBlockedDyn = 'removeBlockedDyn';
+  static const String removeOnlyFansVideoDyn = 'removeOnlyFansVideoDyn';
+  static const String removeDynVideoDyn = 'removeDynVideoDyn';
+  static const String replyMinLevel = 'replyMinLevel';
+  static const String keepUpOwnerReply = 'keepUpOwnerReply';
+  static const String keepUpTopReply = 'keepUpTopReply';
+  static const String keepUpLikeReply = 'keepUpLikeReply';
+  static const String keepUpReplyReply = 'keepUpReplyReply';
+  static const String applyFilterToHotVideos = 'applyFilterToHotVideos';
+  static const String applyFilterToRankVideos = 'applyFilterToRankVideos';
+  static const String applyFilterToSearch = 'applyFilterToSearch';
+
   static const String btmProgressBehavior = 'btmProgressBehavior',
       defaultVideoQa = 'defaultVideoQa',
       defaultVideoQaCellular = 'defaultVideoQaCellular',
@@ -289,6 +304,11 @@ abstract final class SettingBoxKey {
 }
 
 abstract final class LocalCacheKey {
+  static const String dynamicsBlockedMids = 'dynamicsBlockedMids';
+  static const String whitelistMids = 'whitelistMids';
+  static const String recommendBlockedMids = 'recommendBlockedMids';
+  static const String replyBlockedMids = 'replyBlockedMids';
+
   static const String historyPause = 'historyPause',
       blackMids = 'blackMids',
       danmakuFilterRules = 'danmakuFilterRules',
