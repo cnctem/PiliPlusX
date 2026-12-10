@@ -11,7 +11,8 @@ import 'package:flutter/foundation.dart' show kDebugMode, debugPrint;
 
 abstract final class VideoUtils {
   static CDNService cdnService = Pref.defaultCDNService;
-  static String? customCDNUrl = Pref.customCDNUrl;
+  /// 自定义 CDN 节点，启动后由 main 从 Pref 恢复；运行期由设置页写入
+  static String? customCDNUrl;
   static String? liveCdnUrl = Pref.liveCdnUrl;
   static bool disableAudioCDN = Pref.disableAudioCDN;
 
