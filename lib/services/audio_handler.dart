@@ -29,6 +29,7 @@ import 'package:collection/collection.dart';
 import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:get/get_core/src/get_main.dart';
 import 'package:get/get_instance/src/extension_instance.dart';
+import 'package:jni/jni.dart' show JStringExtension;
 import 'package:path/path.dart' as path;
 
 Future<VideoPlayerServiceHandler> initAudioService() {
@@ -545,40 +546,3 @@ class VideoPlayerServiceHandler extends BaseAudioHandler with SeekHandler {
   }
 }
 
-const _refresh = MediaControl(
-  androidIcon: 'drawable/ic_player_refresh',
-  label: 'Refresh',
-  action: .custom,
-  customAction: CustomMediaAction(name: 'ACTION_REFRESH'),
-);
-
-const _dm = MediaControl(
-  androidIcon: 'drawable/ic_state_danmaku',
-  label: 'Danmaku',
-  action: .custom,
-  customAction: CustomMediaAction(name: 'ACTION_DM'),
-);
-
-const _play = MediaControl(
-  androidIcon: 'drawable/ic_player_play',
-  label: 'Play',
-  action: .play,
-);
-
-const _pause = MediaControl(
-  androidIcon: 'drawable/ic_player_pause',
-  label: 'Pause',
-  action: .pause,
-);
-
-const _rewind = MediaControl(
-  androidIcon: 'drawable/ic_player_rewind_10s',
-  label: 'Rewind',
-  action: .rewind,
-);
-
-const _fastForward = MediaControl(
-  androidIcon: 'drawable/ic_player_fast_forward_10s',
-  label: 'Fast Forward',
-  action: .fastForward,
-);
