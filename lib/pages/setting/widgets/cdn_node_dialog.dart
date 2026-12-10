@@ -1,4 +1,3 @@
-import 'package:PiliPlus/common/widgets/flutter/popup_menu.dart';
 import 'package:PiliPlus/common/widgets/loading_widget/m3e_loading_indicator.dart';
 import 'package:PiliPlus/models/video/play/url.dart';
 import 'package:PiliPlus/pages/setting/widgets/cdn_select_dialog.dart';
@@ -209,11 +208,9 @@ class _CdnNodeDialogState extends State<CdnNodeDialog> {
                 padding: const EdgeInsets.symmetric(horizontal: 8),
                 child: Row(
                   children: [
-                    StaticPopupMenuButton<String>(
+                    PopupMenuButton<String>(
                       initialValue: region,
                       onSelected: _selectRegion,
-                      borderRadius: const BorderRadius.all(Radius.circular(8)),
-                      padding: const EdgeInsets.fromLTRB(8, 6, 4, 6),
                       itemBuilder: (context) => [
                         for (final item in regions)
                           PopupMenuItem(

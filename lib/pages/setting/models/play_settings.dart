@@ -137,10 +137,7 @@ List<SettingsModel> get playSettings => [
       defaultVal: false,
       onChanged: (value) async {
         // 设置变更时通知播放器控制器
-        final controller = PlPlayerController.getInstance();
-        if (controller != null) {
-          await controller.onAppVolumeSettingChanged();
-        }
+        await PlPlayerController.getInstance().onAppVolumeSettingChanged();
       },
     ),
   if (PlatformUtils.isMobile && Pref.enableAppVolume)

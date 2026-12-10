@@ -1,11 +1,7 @@
 import 'dart:async';
-<<<<<<< HEAD
 import 'dart:convert' show utf8, jsonDecode;
 import 'dart:io' show Platform, File;
-import 'dart:math' show min;
-=======
 import 'dart:math' show Random, min;
->>>>>>> deb88bd4e (feat(player): 收藏夹/分P/合集支持随机播放)
 import 'dart:ui';
 
 import 'package:PiliPlus/common/style.dart';
@@ -59,6 +55,7 @@ import 'package:PiliPlus/plugin/pl_player/models/play_status.dart';
 import 'package:PiliPlus/services/download/download_service.dart';
 import 'package:PiliPlus/utils/accounts.dart';
 import 'package:PiliPlus/utils/connectivity_utils.dart';
+import 'package:PiliPlus/utils/extension/iterable_ext.dart';
 import 'package:PiliPlus/utils/extension/nested_scroll_ext.dart';
 import 'package:PiliPlus/utils/extension/num_ext.dart';
 import 'package:PiliPlus/utils/page_utils.dart';
@@ -93,6 +90,7 @@ class VideoDetailController extends GetxController
   late String bvid;
   late int aid;
   late final RxInt cid;
+  late final RxInt seasonIndex = 0.obs;
   int? epId;
   int? seasonId;
   int? pgcType;

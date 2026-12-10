@@ -90,7 +90,6 @@ List<SettingsModel> get extraSettings => [
     needReboot: true,
     setKey: SettingBoxKey.badCertificateCallback,
   ),
-  const SwitchModel(
   if (Platform.isAndroid)
     getSaveImgPathModel(
       title: '图片&截图 保存路径',
@@ -98,6 +97,7 @@ List<SettingsModel> get extraSettings => [
       screenshotPathKey: SettingBoxKey.saveScreenshotPath,
       suffix: 'bili',
     ),
+  const SwitchModel(
     title: '使用外部浏览器打开链接',
     leading: Icon(Icons.open_in_browser),
     setKey: SettingBoxKey.openInBrowser,
@@ -312,7 +312,6 @@ List<SettingsModel> get extraSettings => [
     setKey: SettingBoxKey.disableLikeMsg,
     defaultVal: false,
   ),
-  const SwitchModel(
   const SwitchModel(
     title: '长按展示视频卡片替换为加入稍后再看',
     subtitle: '开启后不再展示长按弹窗',
