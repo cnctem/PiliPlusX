@@ -23,6 +23,7 @@ import 'dart:ui' as ui hide TextStyle;
 
 import 'package:PiliPlus/common/widgets/flutter/text_field/controller.dart';
 import 'package:PiliPlus/common/widgets/flutter/text_field/editable.dart';
+import 'package:PiliPlus/common/widgets/flutter/text_field/rich_text_undo_history.dart';
 import 'package:PiliPlus/common/widgets/flutter/text_field/spell_check.dart';
 import 'package:PiliPlus/common/widgets/flutter/text_field/text_selection.dart';
 import 'package:PiliPlus/utils/platform_utils.dart';
@@ -3263,6 +3264,19 @@ class EditableTextState extends State<EditableText>
     if (widget.controller != oldWidget.controller) {
       oldWidget.controller.removeListener(_didChangeTextEditingValue);
       widget.controller.addListener(_didChangeTextEditingValue);
+      if (_hasFocus && !_value.selection.isValid) {
+        final controller = widget.controller;
+        // Controller listeners can include ancestors (such as InputDecorator).
+        // Notify them after this build has finished.
+        SchedulerBinding.instance.addPostFrameCallback((_) {
+          if (mounted &&
+              widget.controller == controller &&
+              _hasFocus &&
+              !controller.selection.isValid) {
+            controller.selection = _adjustedSelectionWhenFocused()!;
+          }
+        });
+      }
       _updateRemoteEditingValueIfNeeded();
     }
 
@@ -5198,6 +5212,39 @@ class EditableTextState extends State<EditableText>
   TextDirection get _textDirection =>
       widget.textDirection ?? Directionality.of(context);
 
+  void _restoreUndoValue(RichTextEditingSnapshot snapshot) {
+    final oldValue = _value;
+    beginBatchEdit();
+    try {
+      // These are previously accepted editing states. Restoring both parts
+      // together also avoids replaying insertion side effects such as @mention.
+      widget.controller.restoreSnapshot(snapshot);
+      _handleSelectionChanged(_value.selection, SelectionChangedCause.keyboard);
+      _bringIntoViewBySelectionState(
+        oldValue.selection,
+        _value.selection,
+        SelectionChangedCause.keyboard,
+      );
+      if (oldValue.text != _value.text) {
+        try {
+          widget.onChanged?.call(_value.text);
+        } catch (exception, stack) {
+          FlutterError.reportError(
+            FlutterErrorDetails(
+              exception: exception,
+              stack: stack,
+              library: 'widgets',
+              context: ErrorDescription('while calling onChanged'),
+            ),
+          );
+        }
+      }
+    } finally {
+      endBatchEdit();
+    }
+    scheduleShowCaretOnScreen(withAnimation: true);
+  }
+
   /// The renderer for this widget's descendant.
   ///
   /// This property is typically used to notify the renderer of input gestures
@@ -6028,7 +6075,7 @@ class EditableTextState extends State<EditableText>
         inputType = ui.SemanticsInputType.text;
     }
 
-    return _CompositionCallback(
+    final child = _CompositionCallback(
       compositeCallback: _compositeCallback,
       enabled: _hasInputConnection,
       child: Actions(
@@ -6184,6 +6231,13 @@ class EditableTextState extends State<EditableText>
           },
         ),
       ),
+    );
+    return RichTextUndoHistory(
+      controller: widget.controller,
+      focusNode: widget.focusNode,
+      enabled: !widget.readOnly,
+      onTriggered: _restoreUndoValue,
+      child: child,
     );
   }
 

@@ -19,7 +19,7 @@ import 'dart:math';
 
 import 'package:PiliPlus/common/widgets/image/network_img_layer.dart';
 import 'package:PiliPlus/models/common/image_type.dart';
-import 'package:flutter/foundation.dart' show kDebugMode;
+import 'package:flutter/foundation.dart' show immutable, kDebugMode, listEquals;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -539,6 +539,56 @@ class RichTextItem {
   }
 }
 
+typedef _RichTextNodeSnapshot = ({
+  RichTextType type,
+  String text,
+  String? rawText,
+  TextRange range,
+  String? id,
+  ({String url, double width, double height})? emote,
+});
+
+/// An immutable editing state, including metadata that cannot be recovered
+/// from the displayed text (for example, mention IDs and image emotes).
+@immutable
+class RichTextEditingSnapshot {
+  const RichTextEditingSnapshot._(this.editingValue, this._nodes);
+
+  final TextEditingValue editingValue;
+  final List<_RichTextNodeSnapshot> _nodes;
+
+  bool hasSameContent(RichTextEditingSnapshot other) =>
+      editingValue.text == other.editingValue.text &&
+      listEquals(_nodes, other._nodes);
+
+  RichTextEditingSnapshot withoutComposing() => RichTextEditingSnapshot._(
+    editingValue.copyWith(composing: TextRange.empty),
+    List.unmodifiable(
+      _nodes.map(
+        (node) => (
+          type: node.type == RichTextType.composing
+              ? RichTextType.text
+              : node.type,
+          text: node.text,
+          rawText: node.rawText,
+          range: node.range,
+          id: node.id,
+          emote: node.emote,
+        ),
+      ),
+    ),
+  );
+
+  @override
+  bool operator ==(Object other) =>
+      other is RichTextEditingSnapshot &&
+      editingValue == other.editingValue &&
+      listEquals(_nodes, other._nodes);
+
+  @override
+  int get hashCode => Object.hash(editingValue, Object.hashAll(_nodes));
+}
+
 class RichTextEditingController extends TextEditingController {
   RichTextEditingController({
     List<RichTextItem>? items,
@@ -558,6 +608,58 @@ class RichTextEditingController extends TextEditingController {
   TextSelection newSelection = const TextSelection.collapsed(offset: 0);
 
   final List<RichTextItem> items = <RichTextItem>[];
+
+  RichTextEditingSnapshot createSnapshot() => RichTextEditingSnapshot._(
+    value,
+    List.unmodifiable(
+      items.map((item) {
+        final emote = item.emote;
+        return (
+          type: item.type,
+          text: item.text,
+          rawText: item._rawText,
+          range: item.range,
+          id: item.id,
+          emote: emote == null
+              ? null
+              : (url: emote.url, width: emote.width, height: emote.height),
+        );
+      }),
+    ),
+  );
+
+  /// Restore nodes before notifying listeners, so rendering and outgoing
+  /// message content always observe the same editing state.
+  void restoreSnapshot(RichTextEditingSnapshot snapshot) {
+    final sameEditingValue = value == snapshot.editingValue;
+    items
+      ..clear()
+      ..addAll(
+        snapshot._nodes.map((node) {
+          final emote = node.emote;
+          return RichTextItem(
+            type: node.type,
+            text: node.text,
+            rawText: node.rawText,
+            range: node.range,
+            id: node.id,
+            emote: emote == null
+                ? null
+                : Emote(
+                    url: emote.url,
+                    width: emote.width,
+                    height: emote.height,
+                  ),
+          );
+        }),
+      );
+    newSelection = snapshot.editingValue.selection;
+    value = snapshot.editingValue;
+    if (sameEditingValue) {
+      // A metadata-only restore must also rebuild the text spans.
+      notifyListeners();
+    }
+  }
 
   String get plainText {
     if (items.isEmpty) {
