@@ -3,6 +3,7 @@
 #include <windows.h>
 
 #include "app_links/app_links_plugin_c_api.h"
+#include "app_identity.h"
 #include "flutter_window.h"
 #include "utils.h"
 
@@ -22,6 +23,11 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   // plugins.
   ::CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
 
+  if (FAILED(InitializeAppIdentity())) {
+    // Shell metadata is cosmetic; a registration failure must not block playback.
+    ::OutputDebugStringW(L"PiliPlusX: failed to register application identity.\n");
+  }
+
   flutter::DartProject project(L"data");
 
   // https://github.com/flutter/flutter/issues/188635
@@ -37,7 +43,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
   FlutterWindow window(project);
   Win32Window::Point origin(10, 10);
   Win32Window::Size size(1280, 720);
-  if (!window.Create(L"PiliPlusX", origin, size)) {
+  if (!window.Create(kAppDisplayName, origin, size)) {
     return EXIT_FAILURE;
   }
   window.SetQuitOnClose(true);
