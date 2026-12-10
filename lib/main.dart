@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:PiliPlus/build_config.dart';
 import 'package:PiliPlus/common/constants.dart';
+import 'package:PiliPlus/common/widgets/android_undo_shortcuts.dart';
 import 'package:PiliPlus/common/widgets/back_detector.dart';
 import 'package:PiliPlus/common/widgets/custom_toast.dart';
 import 'package:PiliPlus/common/widgets/route_aware_mixin.dart';
@@ -421,7 +422,7 @@ class MyApp extends StatelessWidget {
         child: backDetector,
       );
     }
-    return backDetector;
+    return AndroidUndoShortcuts(child: backDetector);
   }
 
   /// from [DynamicColorBuilderState.initPlatformState]
