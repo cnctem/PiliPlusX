@@ -10,6 +10,7 @@ import 'package:PiliPlus/utils/accounts/api_type.dart';
 import 'package:PiliPlus/utils/app_sign.dart';
 import 'package:PiliPlus/utils/extension/string_ext.dart';
 import 'package:PiliPlus/utils/platform_utils.dart';
+import 'package:PiliPlus/utils/sponsor_block_server.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:dio/dio.dart';
@@ -22,7 +23,9 @@ final _setCookieReg = RegExp('(?<=)(,)(?=[^;]+?=)');
 class AccountManager extends Interceptor {
   AccountManager();
 
-  static String blockServer = Pref.blockServer;
+  static String get blockServer => Pref.blockServer;
+
+  static const suppressErrorToastKey = 'suppressErrorToast';
 
   static String getCookies(List<Cookie> cookies) {
     // Sort cookies by path (longer path first).
@@ -161,6 +164,8 @@ class AccountManager extends Interceptor {
   }
 
   static void toast(DioException err) {
+    if (err.requestOptions.extra[suppressErrorToastKey] == true) return;
+
     const skipShow = [
       'heartbeat',
       'history/report',
@@ -215,7 +220,8 @@ class AccountManager extends Interceptor {
   }
 
   static bool _skipCookie(String path) {
-    return path.startsWith(blockServer) ||
+    return SponsorBlockServer.matches(path, blockServer) ||
+        SponsorBlockServer.matches(path, Pref.blockFallbackServer) ||
         path.contains('hdslb.com') ||
         path.contains('biliimg.com');
   }

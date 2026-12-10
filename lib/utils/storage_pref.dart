@@ -545,10 +545,20 @@ abstract final class Pref {
   static bool get blockToast =>
       _setting.get(SettingBoxKey.blockToast, defaultValue: true);
 
-  static String get blockServer => _setting.get(
+  static String get blockServer => _blockServerValue(
     SettingBoxKey.blockServer,
-    defaultValue: HttpString.sponsorBlockBaseUrl,
+    HttpString.sponsorBlockBaseUrl,
   );
+
+  static String get blockFallbackServer => _blockServerValue(
+    SettingBoxKey.blockFallbackServer,
+    HttpString.sponsorBlockFallbackBaseUrl,
+  );
+
+  static String _blockServerValue(String key, String defaultValue) {
+    final String? value = _setting.get(key);
+    return value == null || value.trim().isEmpty ? defaultValue : value;
+  }
 
   static bool get blockTrack =>
       _setting.get(SettingBoxKey.blockTrack, defaultValue: !kDebugMode);

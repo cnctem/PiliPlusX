@@ -9,6 +9,9 @@ import 'package:PiliPlus/models/common/sponsor_block/post_segment_model.dart';
 import 'package:PiliPlus/models/common/sponsor_block/segment_type.dart';
 import 'package:PiliPlus/models_new/sponsor_block/segment_item.dart';
 import 'package:PiliPlus/models_new/sponsor_block/user_info.dart';
+import 'package:PiliPlus/utils/accounts/account.dart';
+import 'package:PiliPlus/utils/accounts/account_manager/account_mgr.dart';
+import 'package:PiliPlus/utils/sponsor_block_server.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
 import 'package:PiliPlus/utils/utils.dart';
 import 'package:dio/dio.dart';
@@ -19,6 +22,8 @@ abstract final class SponsorBlock {
   static String get blockServer => Pref.blockServer;
   static final options = Options(
     followRedirects: true,
+    // Keep account handling disabled if server settings change in flight.
+    extra: {'account': const NoAccount()},
     // https://github.com/hanydd/BilibiliSponsorBlock/wiki/API#1-%E5%85%AC%E7%94%A8%E5%8F%82%E6%95%B0
     headers: kDebugMode
         ? null
@@ -51,19 +56,51 @@ abstract final class SponsorBlock {
     return Error(statusMessage, code: res.statusCode);
   }
 
-  static String _api(String url) => '$blockServer/api/$url';
+  static String _api(String url, {String? server}) =>
+      '${SponsorBlockServer.normalize(server ?? blockServer)}/api/$url';
+
+  static Future<Response> _get(
+    String url, {
+    Map<String, dynamic>? queryParameters,
+  }) async {
+    final primary = SponsorBlockServer.normalize(blockServer);
+    final fallback = SponsorBlockServer.normalize(Pref.blockFallbackServer);
+    final canFallback =
+        SponsorBlockServer.isValid(fallback) && fallback != primary;
+    final res = await Request().get(
+      _api(url, server: primary),
+      queryParameters: queryParameters,
+      options: canFallback
+          ? options.copyWith(
+              extra: {
+                ...?options.extra,
+                AccountManager.suppressErrorToastKey: true,
+              },
+            )
+          : options,
+    );
+    final status = res.statusCode;
+    if (canFallback &&
+        (status == -1 || (status != null && status >= 500 && status < 600))) {
+      return Request().get(
+        _api(url, server: fallback),
+        queryParameters: queryParameters,
+        options: options,
+      );
+    }
+    return res;
+  }
 
   static Future<LoadingState<List<SegmentItemModel>>> getSkipSegments({
     required String bvid,
     required int cid,
   }) async {
-    final res = await Request().get(
-      _api(SponsorBlockApi.skipSegments),
+    final res = await _get(
+      SponsorBlockApi.skipSegments,
       queryParameters: {
         'videoID': bvid,
         'cid': cid,
       },
-      options: options,
     );
 
     if (res.statusCode == 200) {
@@ -103,10 +140,7 @@ abstract final class SponsorBlock {
   }
 
   static Future<LoadingState<void>> uptimeStatus() async {
-    final res = await Request().get(
-      _api(SponsorBlockApi.uptimeStatus),
-      options: options,
-    );
+    final res = await _get(SponsorBlockApi.uptimeStatus);
     if (res.statusCode == 200 &&
         res.data is String &&
         Utils.isStringNumeric(res.data)) {
@@ -119,13 +153,12 @@ abstract final class SponsorBlock {
     List<String> query, {
     String? userId,
   }) async {
-    final res = await Request().get(
-      _api(SponsorBlockApi.userInfo),
+    final res = await _get(
+      SponsorBlockApi.userInfo,
       queryParameters: {
         'userID': userId ?? Pref.blockUserID,
         'values': jsonEncode(query),
       },
-      options: options,
     );
     if (res.statusCode == 200) {
       return Success(UserInfo.fromJson(res.data));
@@ -183,13 +216,12 @@ abstract final class SponsorBlock {
     required String bvid,
     required int cid,
   }) async {
-    final res = await Request().get(
-      _api(SponsorBlockApi.portVideo),
+    final res = await _get(
+      SponsorBlockApi.portVideo,
       queryParameters: {
         'videoID': bvid,
         'cid': cid.toString(),
       },
-      options: options,
     );
 
     if (res.statusCode == 200) {

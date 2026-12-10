@@ -7,9 +7,9 @@ import 'package:PiliPlus/models/common/sponsor_block/segment_type.dart';
 import 'package:PiliPlus/models/common/sponsor_block/skip_type.dart';
 import 'package:PiliPlus/models_new/sponsor_block/user_info.dart';
 import 'package:PiliPlus/pages/setting/slide_color_picker.dart';
-import 'package:PiliPlus/utils/accounts/account_manager/account_mgr.dart';
 import 'package:PiliPlus/utils/filtering_text.dart';
 import 'package:PiliPlus/utils/page_utils.dart';
+import 'package:PiliPlus/utils/sponsor_block_server.dart';
 import 'package:PiliPlus/utils/storage.dart';
 import 'package:PiliPlus/utils/storage_key.dart';
 import 'package:PiliPlus/utils/storage_pref.dart';
@@ -38,9 +38,11 @@ class _SponsorBlockPageState extends State<SponsorBlockPage> {
   String _userId = Pref.blockUserID;
   bool _blockToast = Pref.blockToast;
   String _blockServer = Pref.blockServer;
+  String _blockFallbackServer = Pref.blockFallbackServer;
   bool _blockTrack = Pref.blockTrack;
   final _serverStatus = Rxn<bool>();
   final _userInfo = LoadingState<UserInfo>.loading().obs;
+  int _serverRevision = 0;
 
   Box setting = GStorage.setting;
 
@@ -58,15 +60,23 @@ class _SponsorBlockPageState extends State<SponsorBlockPage> {
   }
 
   Future<void> _checkServerStatus() async {
-    _serverStatus.value = (await SponsorBlock.uptimeStatus()).isSuccess;
+    final revision = _serverRevision;
+    final result = await SponsorBlock.uptimeStatus();
+    if (mounted && revision == _serverRevision) {
+      _serverStatus.value = result.isSuccess;
+    }
   }
 
   Future<void> _getUserInfo() async {
-    _userInfo.value = await SponsorBlock.userInfo(const [
+    final revision = _serverRevision;
+    final result = await SponsorBlock.userInfo(const [
       'viewCount',
       'minutesSaved',
       'segmentCount',
     ], userId: _userId);
+    if (mounted && revision == _serverRevision) {
+      _userInfo.value = result;
+    }
   }
 
   Widget _blockLimitItem(
@@ -307,69 +317,93 @@ class _SponsorBlockPageState extends State<SponsorBlockPage> {
   Widget _blockServerItem(
     ThemeData theme,
     TextStyle titleStyle,
-    TextStyle subTitleStyle,
-  ) => Builder(
-    builder: (context) {
-      return ListTile(
-        dense: true,
-        onTap: () {
-          _textController.text = _blockServer;
-          showDialog(
-            context: context,
-            builder: (_) => AlertDialog(
-              title: Text('服务器地址', style: titleStyle),
-              content: TextFormField(
-                keyboardType: TextInputType.url,
-                controller: _textController,
-                autofocus: true,
+    TextStyle subTitleStyle, {
+    bool fallback = false,
+  }) {
+    final title = fallback ? '备用服务器地址' : '服务器地址';
+    final server = fallback ? _blockFallbackServer : _blockServer;
+    final defaultServer = fallback
+        ? HttpString.sponsorBlockFallbackBaseUrl
+        : HttpString.sponsorBlockBaseUrl;
+    return ListTile(
+      dense: true,
+      title: Text(title, style: titleStyle),
+      subtitle: Text(
+        server,
+        style: subTitleStyle,
+      ),
+      onTap: () async {
+        final key = GlobalKey<FormFieldState<String>>();
+        _textController.text = server;
+        final value = await showDialog<String>(
+          context: context,
+          builder: (dialogContext) => AlertDialog(
+            title: Text(title, style: titleStyle),
+            content: TextFormField(
+              key: key,
+              keyboardType: TextInputType.url,
+              controller: _textController,
+              autofocus: true,
+              decoration: InputDecoration(
+                helperText: fallback ? '主服务器故障时用于查询' : null,
+                helperMaxLines: 2,
+                errorMaxLines: 2,
               ),
-              actions: [
-                TextButton(
-                  onPressed: () {
-                    Get.back();
-                    _blockServer = HttpString.sponsorBlockBaseUrl;
-                    setting.put(SettingBoxKey.blockServer, _blockServer);
-                    AccountManager.blockServer = _blockServer;
-                    (context as Element).markNeedsBuild();
-                  },
-                  child: const Text('重置'),
-                ),
-                TextButton(
-                  onPressed: Get.back,
-                  child: Text(
-                    '取消',
-                    style: TextStyle(
-                      color: theme.colorScheme.outline,
-                    ),
-                  ),
-                ),
-                TextButton(
-                  onPressed: () {
-                    Get.back();
-                    _blockServer = _textController.text;
-                    setting.put(SettingBoxKey.blockServer, _blockServer);
-                    AccountManager.blockServer = _blockServer;
-                    _checkServerStatus();
-                    _getUserInfo();
-                    (context as Element).markNeedsBuild();
-                  },
-                  child: const Text('确定'),
-                ),
-              ],
+              validator: (value) {
+                final server = SponsorBlockServer.normalize(value ?? '');
+                return SponsorBlockServer.isValid(server)
+                    ? null
+                    : '请输入有效的 HTTP/HTTPS 服务器地址';
+              },
             ),
-          );
-        },
-        title: Text(
-          '服务器地址',
-          style: titleStyle,
-        ),
-        subtitle: Text(
-          _blockServer,
-          style: subTitleStyle,
-        ),
-      );
-    },
-  );
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(dialogContext).pop(defaultServer),
+                child: const Text('重置'),
+              ),
+              TextButton(
+                onPressed: () => Navigator.of(dialogContext).pop(),
+                child: Text(
+                  '取消',
+                  style: TextStyle(color: theme.colorScheme.outline),
+                ),
+              ),
+              TextButton(
+                onPressed: () {
+                  if (key.currentState?.validate() == true) {
+                    Navigator.of(dialogContext).pop(
+                      SponsorBlockServer.normalize(_textController.text),
+                    );
+                  }
+                },
+                child: const Text('确定'),
+              ),
+            ],
+          ),
+        );
+        if (value == null || !mounted) return;
+        await setting.put(
+          fallback
+              ? SettingBoxKey.blockFallbackServer
+              : SettingBoxKey.blockServer,
+          value,
+        );
+        if (!mounted) return;
+        setState(() {
+          _serverRevision++;
+          if (fallback) {
+            _blockFallbackServer = value;
+          } else {
+            _blockServer = value;
+          }
+        });
+        _serverStatus.value = null;
+        _userInfo.value = LoadingState.loading();
+        _checkServerStatus();
+        _getUserInfo();
+      },
+    );
+  }
 
   Widget _serverStatusItem(ThemeData theme, TextStyle titleStyle) => Obx(
     () {
@@ -512,6 +546,15 @@ class _SponsorBlockPageState extends State<SponsorBlockPage> {
           sliverDivider,
           SliverToBoxAdapter(
             child: _blockServerItem(theme, titleStyle, subTitleStyle),
+          ),
+          sliverDivider,
+          SliverToBoxAdapter(
+            child: _blockServerItem(
+              theme,
+              titleStyle,
+              subTitleStyle,
+              fallback: true,
+            ),
           ),
           dividerL,
           SliverToBoxAdapter(child: _aboutItem(titleStyle, subTitleStyle)),
