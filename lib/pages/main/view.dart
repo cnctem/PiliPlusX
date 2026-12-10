@@ -71,7 +71,10 @@ class _MainAppState extends PopScopeState<MainApp>
         );
       }
     }
-    if (!_mainController.useSideBar) {
+    if (_mainController.useSideBar) {
+      // 设置“改用侧边栏”后强制使用侧边栏，否则底部导航栏会一直被启用
+      _mainController.useBottomNav = false;
+    } else {
       _mainController.useBottomNav = MediaQuery.isPortraitOf(context);
     }
   }
