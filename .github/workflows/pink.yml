@@ -34,6 +34,7 @@ jobs:
                   android/app/src/main/java/com/example/piliplusx/AndroidHelper.java \
                   android/app/src/main/java/com/example/piliplusx/MediaHelper.java \
                   android/app/src/main/res/xml-v25/shortcuts.xml \
+                  android/app/proguard-rules.pro \
                   lib/services/audio_handler.dart
                 sed -i 's|com/example/piliplusx|tv/danmaku/bili|g' lib/utils/android/bindings.g.dart
                 grep -n '"pink"' lib/utils/update.dart || echo "update.dart 替换失败"
